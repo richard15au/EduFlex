@@ -180,6 +180,20 @@ const SEED_USERS: SeedUserSpec[] = [
     joinedAt: new Date("2025-02-15T09:00:00.000Z"),
     lastActiveAt: new Date("2026-09-07T11:15:00.000Z"),
   },
+  // 3b. Sadia Binte Mahmud (Student - en-rich.me domain)
+  {
+    externalId: "20035294-enrich",
+    name: "Sadia Binte Mahmud",
+    email: "20035294@eduflex.en-rich.me",
+    plainPassword: "student123",
+    role: UserRole.STUDENT,
+    status: AccountStatus.ACTIVE,
+    program: "Bachelor of Information Technology",
+    phone: "+61 413 456 789",
+    bio: "Final-year Bachelor of Information Technology student specializing in UI/UX architecture and QA engineering.",
+    joinedAt: new Date("2025-02-15T09:00:00.000Z"),
+    lastActiveAt: new Date("2026-09-07T11:15:00.000Z"),
+  },
   // 4. Anita Humagain (Instructor / Coordinator)
   {
     externalId: "20033316",
@@ -387,6 +401,7 @@ async function main(): Promise<void> {
     const yusuf = usersMap.get("20027782@eduflex.richv.win")!;
     const richard = usersMap.get("20030988@eduflex.richv.win")!;
     const sadia = usersMap.get("20035294@eduflex.richv.win")!;
+    const sadiaEnrich = usersMap.get("20035294@eduflex.en-rich.me")!;
     const anita = usersMap.get("anita.humagain@eduflex.richv.win")!;
     const rojit = usersMap.get("a.rojit.munankarmi@eduflex.richv.win")!;
 
@@ -435,7 +450,7 @@ async function main(): Promise<void> {
     // ── Tier 4: Student Enrollments ───────────────────────────────────────────
     console.log("[EduFlex Seed] Enrolling students in ICT301 (Completed) and ICT302 (Active)...");
 
-    const students = [yusuf, richard, sadia];
+    const students = [yusuf, richard, sadia, sadiaEnrich];
 
     for (const stu of students) {
       // Completed enrollment for ICT301 (100% complete with HD grade)
