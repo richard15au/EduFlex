@@ -602,7 +602,7 @@ function Header({
           aria-label="Announcements"
           className="relative text-gray-500 hover:text-blue-700 transition-colors p-1.5 rounded-full hover:bg-gray-100 cursor-pointer"
         >
-          <IconAnnouncement />
+          <IconBell />
           <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white" />
         </button>
         <button
