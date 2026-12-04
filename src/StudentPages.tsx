@@ -308,8 +308,57 @@ export function GradesPage() {
     <div className="p-7">
       <PageHeader
         title="Grades"
-        subtitle="Assessment results for Semester T226"
+        subtitle={`Assessment results for ${selectedSemester}`}
+        right={
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsDropdownOpen((prev) => !prev)}
+              aria-haspopup="listbox"
+              aria-expanded={isDropdownOpen}
+              className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 font-medium shadow-sm hover:border-gray-300 transition-colors cursor-pointer"
+            >
+              <span>{selectedSemester}</span>
+              <IconChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+            {isDropdownOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setIsDropdownOpen(false)} />
+                <div role="listbox" className="absolute right-0 mt-1.5 w-52 bg-white border border-gray-200 rounded-xl shadow-lg py-1.5 z-20 overflow-hidden">
+                  {semesterOptions.map((sem) => {
+                    const isSelected = sem.id === selectedSemester;
+                    return (
+                      <button
+                        key={sem.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => { setSelectedSemester(sem.id); setIsDropdownOpen(false); }}
+                        className={`w-full text-left px-3.5 py-2 text-sm transition-colors flex items-center justify-between ${
+                          isSelected ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700 hover:bg-gray-50"
+                        }`}
+                      >
+                        <span>{sem.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        }
       />
+
+      {/* Summary row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {summary.map((s) => (
+          <div key={s.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{s.label}</p>
+            <p className="text-2xl font-extrabold text-gray-900 leading-none mb-1">{s.value}</p>
+            <p className="text-xs text-gray-400">{s.sub}</p>
+          </div>
+        ))}
+      </div>
 
       {/* Academic results by course OR Empty state */}
       {currentData.rows.length === 0 ? (
