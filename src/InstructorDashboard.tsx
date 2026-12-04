@@ -785,7 +785,7 @@ function InstructorHeader({
           title="Announcements"
           aria-label="Announcements"
         >
-          <IconAnnouncement />
+          <IconBell />
           <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white" />
         </button>
         <button
