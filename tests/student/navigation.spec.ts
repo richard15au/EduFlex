@@ -23,6 +23,18 @@ test('Student navigation opens each implemented dashboard section', async ({ pag
 
   await page.getByRole('button', { name: 'Grades', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Grades', exact: true })).toBeVisible();
+  await expect(page.getByText('Assessment results for Semester T226')).toBeVisible();
+  await expect(page.getByText('Overall Average', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Completed Courses', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Credits Earned', { exact: true })).toHaveCount(0);
+  const projectCourse = page.locator('summary').filter({ hasText: 'ICT301' }).first();
+  await expect(projectCourse).toBeVisible();
+  await expect(page.getByText('Assessment 1', { exact: true })).toBeHidden();
+  await projectCourse.click();
+  await expect(page.getByText('Assessment 1', { exact: true })).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Assessment 1' }).first().click();
+  await expect(page.getByText('80% of available marks').first()).toBeVisible();
+  await expect(page.getByText('Final Examination', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Calendar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible();

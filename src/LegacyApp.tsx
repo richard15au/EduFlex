@@ -1212,208 +1212,98 @@ function StatusBadge({ status }: { status: AStatus }) {
   );
 }
 
-function AssignmentRow({
-  a,
-  course,
-  onSelect,
-}: {
-  a: Assignment;
-  course: CourseGroup;
-  onSelect: (a: Assignment, course: CourseGroup) => void;
-}) {
-  return (
-    <div
-      onClick={() => onSelect(a, course)}
-      className="grid items-center gap-4 px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors group cursor-pointer"
-      style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
-      title={`Click to view details for ${a.name}`}
-    >
-      <div>
-        <p className="text-sm font-semibold text-gray-800 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors flex items-center gap-2">
-          {a.name}
-        </p>
-      </div>
-      <div>
-        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-1">{a.description}</p>
-      </div>
-      <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-        <IconClock className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500 shrink-0" />
-        <span>{a.dueDate}</span>
-      </div>
-      <div>
-        <StatusBadge status={a.status} />
-      </div>
-      <div className="flex justify-end text-gray-300 dark:text-gray-600 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-        <IconChevronRight className="w-4 h-4" />
-      </div>
-    </div>
-  );
+const weekStartFormat = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" });
+
+function assignmentWeek(item: Assignment) {
+  const namedWeek = item.name.match(/\bweek\s+(\d+)\b/i);
+  if (namedWeek) return `Week ${Number(namedWeek[1])}`;
+
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate);
+  const monday = new Date(dateOnly ? item.dueDate + "T00:00:00" : item.dueDate);
+  if (Number.isNaN(monday.getTime())) return "No week specified";
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  return `Week of ${weekStartFormat.format(monday)}`;
 }
 
-function AssessmentRow({
-  a,
-  course,
-  onSelect,
-}: {
-  a: Assignment;
-  course: CourseGroup;
-  onSelect: (a: Assignment, course: CourseGroup) => void;
-}) {
-  return (
-    <div
-      onClick={() => onSelect(a, course)}
-      className="grid items-center gap-4 px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-purple-50/40 dark:hover:bg-purple-950/20 transition-colors group cursor-pointer"
-      style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
-      title={`Click to view details for ${a.name}`}
-    >
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-sm font-semibold text-gray-800 dark:text-white group-hover:text-purple-700 dark:group-hover:text-purple-300 transition-colors">
-            {a.name}
-          </p>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-transparent dark:border-purple-800/50 shrink-0">
-            Weight: {a.weight ?? 25}%
-          </span>
-        </div>
-      </div>
-      <div>
-        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-1">{a.description}</p>
-      </div>
-      <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-        <IconClock className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500 shrink-0" />
-        <span>{a.dueDate}</span>
-      </div>
-      <div>
-        <StatusBadge status={a.status} />
-      </div>
-      <div className="flex justify-end text-gray-300 dark:text-gray-600 group-hover:text-purple-600 dark:group-hover:text-purple-300 transition-colors">
-        <IconChevronRight className="w-4 h-4" />
-      </div>
-    </div>
-  );
-}
-
-function CourseAccordion({
-  group,
-  defaultOpen = false,
-  filter,
-  onSelectAssignment,
-}: {
+function CourseAssignmentCard({ group, items, onSelect }: {
   group: CourseGroup;
-  defaultOpen?: boolean;
-  filter: AssignmentFilter;
-  onSelectAssignment: (a: Assignment, course: CourseGroup) => void;
+  items: Assignment[];
+  onSelect: (course: CourseGroup) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section aria-label={group.title} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <button
+        id={`course-card-${group.code}`}
+        type="button"
+        aria-label={`Open ${group.code} ${group.title} assignments`}
+        onClick={() => onSelect(group)}
+        className="flex w-full items-center gap-3 px-4 py-4 text-left hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600 sm:px-5"
+      >
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><IconBook /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-medium text-blue-600 dark:text-blue-400">{group.code}</span>
+          <span className="block text-base font-semibold leading-snug text-blue-700 dark:text-blue-300">{group.title}</span>
+        </span>
+        <span className="shrink-0 text-xs font-normal text-gray-500">{items.length} {items.length === 1 ? "item" : "items"}</span>
+        <IconChevronRight className="h-4 w-4 shrink-0 text-blue-700" />
+      </button>
+    </section>
+  );
+}
 
-  const assignments = group.assignments || [];
-  const assessments = group.assessments || [];
-
-  const visibleAssignments = filter === "all"
-    ? assignments
-    : assignments.filter((a) => a.status === filter);
-
-  const visibleAssessments = filter === "all"
-    ? assessments
-    : assessments.filter((a) => a.status === filter);
-
-  const totalVisible = visibleAssignments.length + visibleAssessments.length;
-  if (filter !== "all" && totalVisible === 0) return null;
+function CourseAssignmentsView({ group, items, onBack, onSelect }: {
+  group: CourseGroup;
+  items: Assignment[];
+  onBack: () => void;
+  onSelect: (assignment: Assignment, course: CourseGroup) => void;
+}) {
+  const weeks = new Map<string, Assignment[]>();
+  for (const item of items) {
+    const label = assignmentWeek(item);
+    const week = weeks.get(label);
+    if (week) week.push(item);
+    else weeks.set(label, [item]);
+  }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 px-5 py-4 hover:bg-gray-50 transition-colors text-left"
+        type="button"
+        onClick={onBack}
+        className="mb-4 rounded-lg px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600"
       >
-        <div
-          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-white"
-          style={{ background: group.iconColor }}
-        >
-          <IconClipboardList className="w-4.5 h-4.5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-gray-800">
-            {group.code} – {group.title} {group.term ? `(${group.term})` : ""}
-          </p>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {assignments.length} assignment{assignments.length !== 1 ? "s" : ""} · {assessments.length} assessment{assessments.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-        <div className={`text-gray-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`}>
-          <IconChevronDown />
-        </div>
+        <span aria-hidden="true" className="mr-1">←</span> Back to Assignments
       </button>
-
-      {open && (
-        <div className="border-t border-gray-100">
-          {/* ── ASSIGNMENTS SECTION ── */}
-          <div className="px-5 py-2.5 bg-gray-50/75 dark:bg-[#0f172a] border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-200">Assignments</span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-transparent dark:border-gray-700/60">
-                {visibleAssignments.length}
-              </span>
-            </div>
-            <span className="text-[11px] text-gray-400 dark:text-gray-400">Regular coursework &amp; lab exercises</span>
-          </div>
-
-          {visibleAssignments.length === 0 ? (
-            <div className="px-5 py-4 text-center text-xs text-gray-400">
-              {filter === "all" ? "No regular assignments in this course." : "No assignments match the selected filter."}
-            </div>
-          ) : (
-            <div>
-              {/* Table header */}
-              <div
-                className="grid px-5 py-2 bg-gray-50/50 dark:bg-[#0b0f19]/70 border-b border-gray-100 dark:border-gray-800/80 gap-4"
-                style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
-              >
-                {["Assignment", "Description", "Due Date", "Status", ""].map((h, idx) => (
-                  <p key={idx} className="text-[10px] font-bold text-gray-400 dark:text-gray-400 uppercase tracking-wider">{h}</p>
-                ))}
-              </div>
-              {visibleAssignments.map((a) => (
-                <AssignmentRow key={a.id} a={a} course={group} onSelect={onSelectAssignment} />
+      <header className="mb-5">
+        <h1 className="text-2xl font-bold text-gray-900">{group.code} — {group.title}</h1>
+        <p className="mt-1 text-sm text-gray-500">{items.length} {items.length === 1 ? "assignment" : "assignments"} and assessments</p>
+      </header>
+      {items.length === 0 ? (
+        <p role="status" className="rounded-2xl border border-gray-200 bg-white px-5 py-8 text-center text-sm text-gray-600">No assignments match this filter.</p>
+      ) : (
+      <section aria-label={group.title} className="space-y-5">
+        {Array.from(weeks, ([label, assignments]) => (
+          <div key={label} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+            <h2 className="border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-800 sm:px-5">{label}</h2>
+            <ul className="divide-y divide-gray-100 px-4 sm:px-5">
+              {assignments.map(item => (
+                <li key={item.id}>
+                  <button type="button" id={`work-${group.code}-${item.id}`} title={`Click to view details for ${item.name}`}
+                    onClick={() => onSelect(item, group)}
+                    className="grid w-full scroll-mt-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md py-3 text-left hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600 sm:grid-cols-[minmax(0,1fr)_8.5rem_6rem]">
+                    <span className="min-w-0 break-words text-sm font-medium text-gray-800">{item.name}</span>
+                    <span className="col-start-1 row-start-2 text-xs text-gray-500 sm:col-auto sm:row-auto">{item.dueDate ? "Due " + item.dueDate : "No due date"}</span>
+                    <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-1.5 text-xs text-gray-600 sm:col-auto sm:row-auto">
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${assignmentStatuses[item.status].dot}`} />
+                      {assignmentStatuses[item.status].label}
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
-          )}
-
-          {/* ── ASSESSMENTS SECTION ── */}
-          <div className="px-5 py-2.5 bg-purple-50/70 dark:bg-purple-950/40 border-t border-b border-purple-100 dark:border-purple-900/40 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-purple-900 dark:text-purple-200">Assessments</span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-300 border border-transparent dark:border-purple-800/60">
-                {visibleAssessments.length}
-              </span>
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300 border border-transparent dark:border-blue-800/60">
-                Weighted
-              </span>
-            </div>
-            <span className="text-[11px] text-purple-700 dark:text-purple-300 font-medium">Major coursework, milestones &amp; summative tasks</span>
+            </ul>
           </div>
-
-          {visibleAssessments.length === 0 ? (
-            <div className="px-5 py-4 text-center text-xs text-gray-400">
-              {filter === "all" ? "No assessments published yet for this course." : "No assessments match the selected filter."}
-            </div>
-          ) : (
-            <div>
-              {/* Table header */}
-              <div
-                className="grid px-5 py-2 bg-purple-50/30 dark:bg-purple-950/20 border-b border-purple-100 dark:border-purple-900/40 gap-4"
-                style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
-              >
-                {["Assessment", "Description", "Due Date", "Status", ""].map((h, idx) => (
-                  <p key={idx} className="text-[10px] font-bold text-purple-700 dark:text-purple-300/90 uppercase tracking-wider">{h}</p>
-                ))}
-              </div>
-              {visibleAssessments.map((a) => (
-                <AssessmentRow key={a.id} a={a} course={group} onSelect={onSelectAssignment} />
-              ))}
-            </div>
-          )}
-        </div>
+        ))}
+      </section>
       )}
     </div>
   );
@@ -2464,6 +2354,28 @@ const courseOptions = [
 ];
 
 const sortOptions: { value: SortOption; label: string }[] = [
+  const courseGroupsInView = allCourseGroups.filter(group => courseFilter === "all" || group.code === courseFilter);
+  const itemsInView = courseGroupsInView.flatMap(group => [...group.assignments, ...(group.assessments ?? [])]);
+  const filterTabs: { id: AssignmentFilter; label: string }[] = [
+    { id: "all", label: "All Assignments" },
+    { id: "dueSoon", label: "Due Soon" },
+    { id: "submitted", label: "Submitted" },
+    { id: "overdue", label: "Overdue" },
+  ];
+  const visibleGroups = courseGroupsInView.map(group => {
+    const items = [...group.assignments, ...(group.assessments ?? [])]
+      .filter(item => filter === "all" || item.status === filter)
+      .sort((a, b) => {
+        if (sortBy === "status" && a.status !== b.status) return a.status.localeCompare(b.status);
+        const dateA = Date.parse(a.dueDate);
+        const dateB = Date.parse(b.dueDate);
+        if (Number.isNaN(dateA)) return Number.isNaN(dateB) ? 0 : 1;
+        if (Number.isNaN(dateB)) return -1;
+        return sortBy === "newest" ? dateB - dateA : dateA - dateB;
+      });
+    return { group, items };
+  }).filter(({ items }) => items.length > 0);
+
   { value: "dueDate", label: "Due Date" },
   { value: "newest",  label: "Newest" },
   { value: "oldest",  label: "Oldest" },
@@ -2474,8 +2386,9 @@ function AssignmentsPage() {
   const [filter, setFilter] = useState<AssignmentFilter>("all");
   const [courseFilter, setCourseFilter] = useState("all");
   const [sortBy, setSortBy] = useState<SortOption>("dueDate");
-  const [courseOpen, setCourseOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
+  const [selectedCourseCode, setSelectedCourseCode] = useState<string | null>(null);
+  const returnToItem = useRef<string | null>(null);
+  const activeFilterButton = useRef<HTMLButtonElement>(null);
 
   // Dynamic course groups connected to shared store
   const [allCourseGroups, setAllCourseGroups] = useState<CourseGroup[]>(() => {
@@ -2520,12 +2433,12 @@ function AssignmentsPage() {
     };
   }, []);
 
-  const filterTabs: { id: AssignmentFilter; label: string }[] = [
-    { id: "all",       label: "All Assignments" },
-    { id: "dueSoon",   label: "Due Soon" },
-    { id: "submitted", label: "Submitted" },
-    { id: "overdue",   label: "Overdue" },
-  ];
+  useEffect(() => {
+    if (selectedAssignment || !returnToItem.current) return;
+    const row = document.getElementById(returnToItem.current);
+    (row ?? activeFilterButton.current)?.focus();
+    returnToItem.current = null;
+  }, [selectedAssignment, selectedCourseCode]);
 
   const handleStatusChange = (
     assignmentId: string,
@@ -2590,188 +2503,63 @@ function AssignmentsPage() {
     );
   }
 
-  const allItems = allCourseGroups.flatMap((g) => [...g.assignments, ...(g.assessments || [])]);
-  const dueSoonCount = allItems.filter((a) => a.status === "dueSoon").length;
-  const submittedCount = allItems.filter((a) => a.status === "submitted").length;
-  const overdueCount = allItems.filter((a) => a.status === "overdue").length;
-
-  const visibleGroups = allCourseGroups
-    .filter((g) => courseFilter === "all" || g.code === courseFilter)
-    .map((g) => {
-      const sortFn = (a: Assignment, b: Assignment) => {
-        if (sortBy === "newest") return new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime();
-        if (sortBy === "oldest") return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-        if (sortBy === "status") return a.status.localeCompare(b.status);
-        return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-      };
-      return {
-        ...g,
-        assignments: [...g.assignments].sort(sortFn),
-        assessments: [...(g.assessments || [])].sort(sortFn),
-      };
-    });
-
-  const currentCourseOptions = [
-    { value: "all", label: "All Courses" },
-    ...allCourseGroups.map((g) => ({
-      value: g.code,
-      label: `${g.code} – ${g.title}`,
-    })),
-  ];
-  const courseLabel = currentCourseOptions.find((o) => o.value === courseFilter)?.label ?? "All Courses";
-  const sortLabel   = sortOptions.find((o) => o.value === sortBy)?.label ?? "Due Date";
+  if (selectedCourseCode) {
+    const course = allCourseGroups.find(group => group.code === selectedCourseCode);
+    if (course) {
+      const items = visibleGroups.find(({ group }) => group.code === selectedCourseCode)?.items ?? [];
+      return (
+        <CourseAssignmentsView
+          group={course}
+          items={items}
+          onBack={() => {
+            returnToItem.current = `course-card-${course.code}`;
+            setSelectedCourseCode(null);
+          }}
+          onSelect={(assignment, selectedGroup) => {
+            returnToItem.current = `work-${selectedGroup.code}-${assignment.id}`;
+            setSelectedAssignment({ assignment, course: selectedGroup });
+          }}
+        />
+      );
+    }
+  }
 
   return (
-    <div className="p-6">
-      {/* Page heading */}
-      <div className="mb-6">
-        <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
-          <span>Assignments</span>
-          <span>/</span>
-          <span className="text-gray-600">View and manage your course assignments and assessments</span>
-        </div>
-        <h1 className="text-2xl font-bold text-gray-900">Assignments &amp; Assessments</h1>
-      </div>
-
-      {/* Stat banner cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {/* Total */}
-        <button onClick={() => setFilter("all")} className="text-left bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-blue-200 transition-all">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 shrink-0">
-            <IconClipboardList className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Total Coursework</p>
-            <p className="text-2xl font-extrabold text-gray-900 leading-none">{allItems.length}</p>
-            <p className="text-xs text-gray-400 mt-1">Across all courses</p>
-          </div>
-        </button>
-
-        {/* Due Soon */}
-        <button onClick={() => setFilter("dueSoon")} className="text-left bg-orange-50 rounded-2xl border border-orange-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-orange-300 transition-all">
-          <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 shrink-0">
-            <IconClock className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-orange-400 uppercase tracking-wider mb-0.5">Due Soon</p>
-            <p className="text-2xl font-extrabold text-orange-600 leading-none">{dueSoonCount}</p>
-            <p className="text-xs text-orange-400 mt-1">Due in the next 14 days</p>
-          </div>
-        </button>
-
-        {/* Submitted */}
-        <button onClick={() => setFilter("submitted")} className="text-left bg-green-50 rounded-2xl border border-green-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-green-300 transition-all">
-          <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center text-green-600 shrink-0">
-            <IconCheckCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-green-500 uppercase tracking-wider mb-0.5">Submitted</p>
-            <p className="text-2xl font-extrabold text-green-700 leading-none">{submittedCount}</p>
-            <p className="text-xs text-green-500 mt-1">Items submitted</p>
-          </div>
-        </button>
-
-        {/* Overdue */}
-        <button onClick={() => setFilter("overdue")} className="text-left bg-red-50 rounded-2xl border border-red-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-red-300 transition-all">
-          <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-500 shrink-0">
-            <IconXCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-red-400 uppercase tracking-wider mb-0.5">Overdue</p>
-            <p className="text-2xl font-extrabold text-red-600 leading-none">{overdueCount}</p>
-            <p className="text-xs text-red-400 mt-1">Past due items</p>
-          </div>
-        </button>
-      </div>
-
-      {/* Main content */}
-      <div className="space-y-4">
-          {/* Filter row */}
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-4">
-            <div className="flex items-center justify-between">
-              {/* Tabs */}
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {filterTabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setFilter(tab.id)}
-                    className={`relative px-4 py-3.5 text-sm font-medium whitespace-nowrap transition-colors ${
-                      filter === tab.id
-                        ? "text-blue-700"
-                        : "text-gray-500 hover:text-gray-800"
-                    }`}
-                  >
-                    {tab.label}
-                    {filter === tab.id && (
-                      <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-t-full bg-blue-600" />
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {/* Dropdowns */}
-              <div className="flex items-center gap-2 shrink-0 pl-4">
-                {/* Course filter */}
-                <div className="relative">
-                  <button
-                    onClick={() => { setCourseOpen((o) => !o); setSortOpen(false); }}
-                    className="flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5 transition-colors"
-                  >
-                    {courseLabel === "All Courses" ? "All Courses" : courseFilter}
-                    <IconChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                  </button>
-                  {courseOpen && (
-                    <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[260px]">
-                      {currentCourseOptions.map((opt) => (
-                        <button
-                          key={opt.value}
-                          onClick={() => { setCourseFilter(opt.value); setCourseOpen(false); }}
-                          className={`w-full text-left px-4 py-2.5 text-xs hover:bg-blue-50 transition-colors ${courseFilter === opt.value ? "text-blue-700 font-semibold" : "text-gray-700"}`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Sort */}
-                <div className="relative">
-                  <button
-                    onClick={() => { setSortOpen((o) => !o); setCourseOpen(false); }}
-                    className="flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5 transition-colors"
-                  >
-                    Sort by: {sortLabel}
-                    <IconChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                  </button>
-                  {sortOpen && (
-                    <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[140px]">
-                      {sortOptions.map((opt) => (
-                        <button
-                          key={opt.value}
-                          onClick={() => { setSortBy(opt.value); setSortOpen(false); }}
-                          className={`w-full text-left px-4 py-2.5 text-xs hover:bg-blue-50 transition-colors ${sortBy === opt.value ? "text-blue-700 font-semibold" : "text-gray-700"}`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Accordion course groups */}
-          {visibleGroups.map((g, i) => (
-            <CourseAccordion
-              key={g.code}
-              group={g}
-              defaultOpen={i === 0}
-              filter={filter}
-              onSelectAssignment={(a, course) => setSelectedAssignment({ assignment: a, course })}
-            />
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <h1 className="mb-5 text-2xl font-bold text-gray-900">Assignments &amp; Assessments</h1>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div role="group" aria-label="Filter by status" className="flex max-w-full flex-wrap gap-1">
+          {filterTabs.map(tab => (
+            <button key={tab.id} type="button" ref={filter === tab.id ? activeFilterButton : undefined} aria-pressed={filter === tab.id}
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-lg px-3 py-2 text-sm font-medium ${filter === tab.id ? "bg-blue-50 text-blue-800" : "text-gray-600 hover:bg-gray-50"}`}>
+              {tab.label} <span className="text-xs">({tab.id === "all" ? itemsInView.length : itemsInView.filter(item => item.status === tab.id).length})</span>
+            </button>
           ))}
+        </div>
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          <label className="min-w-0 flex-1 text-xs text-gray-600 sm:flex-none">
+            Course
+            <select value={courseFilter} onChange={event => setCourseFilter(event.target.value)}
+              className="mt-1 block w-full max-w-56 rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-gray-800">
+              <option value="all">All Courses</option>
+              {allCourseGroups.map(group => <option key={group.code} value={group.code}>{group.code} – {group.title}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-gray-600">
+            Sort by
+            <select value={sortBy} onChange={event => setSortBy(event.target.value as SortOption)}
+              className="mt-1 block rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-gray-800">
+              {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div className="space-y-3">
+        {visibleGroups.map(({ group, items }) => (
+          <CourseAssignmentCard key={group.code} group={group} items={items} onSelect={course => setSelectedCourseCode(course.code)} />
+        ))}
+        {visibleGroups.length === 0 && <p role="status" className="rounded-2xl border border-gray-200 bg-white px-5 py-8 text-center text-sm text-gray-600">No assignments match these filters.</p>}
       </div>
     </div>
   );
@@ -5302,151 +5090,341 @@ function LearningMaterialsPage() {
 
         </div>{/* end main content */}
 
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-medium animate-fade-in">
-          <IconCheck className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+type StudentMaterialCategory = "Lecture notes" | "Recordings" | "Additional resources" | "Lab materials";
 
-      {/* Video Lecture Player Modal */}
-      {activeVideo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4" onClick={() => setActiveVideo(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-scale-in" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2 rounded-xl bg-blue-50 text-blue-600"><IconVideo className="w-5 h-5" /></span>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900">{activeVideo.title}</h3>
-                  <p className="text-xs text-gray-500">{activeVideo.course} · {activeVideo.duration ?? "Lecture Recording"}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveVideo(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+interface StudentMaterial {
+  id: string;
+  title: string;
+  course: string;
+  category: StudentMaterialCategory;
+  fileType: string;
+  description?: string;
+  week?: string;
+  date?: string;
+  size?: string;
+  duration?: string;
+  href?: string;
+}
 
-            {/* Video Canvas Simulation */}
-            <div className="relative bg-black aspect-video flex flex-col items-center justify-center text-white p-6">
-              <div className="w-16 h-16 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center hover:scale-110 transition-transform cursor-pointer shadow-lg mb-3">
-                <IconPlay className="w-7 h-7 text-white ml-1" />
-              </div>
-              <p className="text-xs font-semibold text-gray-300">Recorded Lecture Stream · {activeVideo.course}</p>
-              <span className="text-[11px] text-gray-400 mt-1">High-Definition 1080p · Auto Captions Active</span>
+const materialCourseNames: Record<string, string> = {
+  ICT301: "Information Technology Project 1",
+  ICT272: "Web & Mobile App Development",
+  ICT126: "Introduction to Artificial Intelligence",
+  ICT101: "Introduction to Programming",
+  ICT102: "Discrete Mathematics for IT",
+};
+const enrolledMaterialCourseCodes = new Set(activeCourses.map(({ code }) => code));
 
-              {/* Player Scrubber & Controls */}
-              <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 flex flex-col gap-2">
-                <div className="w-full bg-white/30 h-1.5 rounded-full overflow-hidden cursor-pointer">
-                  <div className="bg-blue-500 h-full w-2/5 rounded-full" />
-                </div>
-                <div className="flex items-center justify-between text-xs text-gray-300">
-                  <div className="flex items-center gap-3">
-                    <span className="font-semibold text-white">18:24 / 45:00</span>
-                    <span className="px-2 py-0.5 rounded bg-white/20 text-[10px]">1.0x</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => showToast("Captions toggled")} className="hover:text-white text-[11px] cursor-pointer">CC</button>
-                    <button onClick={() => showToast("Switched quality to 1080p HD")} className="hover:text-white text-[11px] cursor-pointer">1080p</button>
-                  </div>
-                </div>
-              </div>
-            </div>
+function getMaterialWeek(title: string): string | undefined {
+  const match = title.match(/\b(Week|Lab)\s+(\d+)\b/i);
+  return match ? `${match[1][0].toUpperCase()}${match[1].slice(1).toLowerCase()} ${match[2]}` : undefined;
+}
 
-            <div className="p-5 flex items-center justify-between bg-white text-xs">
-              <div className="text-gray-500">
-                <span>Recorded on {activeVideo.date ?? "Semester T226"}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => showToast(`Transcript downloaded for ${activeVideo.title}`)}
-                  className="px-3 py-1.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-semibold cursor-pointer"
-                >
-                  Download Transcript
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveVideo(null)}
-                  className="px-4 py-1.5 rounded-xl text-white font-bold cursor-pointer"
-                  style={{ background: "#1a3a9e" }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+function getAdditionalResourceCourse(title: string): string {
+  if (title.includes("Neural Networks") || title.includes("Machine Learning") || title.includes("Google AI")) return "ICT126";
+  return "ICT272";
+}
+
+function getLabResourceCourse(title: string): string {
+  const courseCode = title.match(/\bICT\d{3}\b/);
+  if (courseCode) return courseCode[0];
+  return "ICT126";
+}
+
+const studentLearningMaterials: StudentMaterial[] = [
+  ...courseMaterials.map((material, index) => ({
+    id: `course-material-${index}`,
+    title: material.name,
+    course: material.course,
+    category: "Lecture notes" as const,
+    fileType: material.type,
+    date: material.date,
+    size: material.size,
+    week: getMaterialWeek(material.name),
+  })),
+  ...classRecordings.map((recording, index) => ({
+    id: `recording-${index}`,
+    title: recording.title,
+    course: recording.course,
+    category: "Recordings" as const,
+    fileType: "Video",
+    date: recording.date,
+    duration: recording.duration,
+    week: getMaterialWeek(recording.title),
+  })),
+  ...additionalResources.map((resource, index) => ({
+    id: `additional-${index}`,
+    title: resource.title,
+    course: getAdditionalResourceCourse(resource.title),
+    category: "Additional resources" as const,
+    fileType: resource.source === "YouTube" ? "Video" : resource.source === "Web Docs" ? "Website" : resource.source,
+    description: resource.desc,
+    href: resource.url,
+  })),
+  ...codeAndLabResources.map((resource, index) => ({
+    id: `lab-${index}`,
+    title: resource.title,
+    course: getLabResourceCourse(resource.title),
+    category: "Lab materials" as const,
+    fileType: resource.tags.includes("Jupyter") ? "Jupyter Notebook" : resource.tags.includes("GitHub") ? "GitHub" : "Code",
+    description: resource.desc,
+    href: resource.url,
+    date: resource.date,
+    week: getMaterialWeek(resource.title),
+  })),
+];
+
+function StudentMaterialsLibrary() {
+  const [courseFilter, setCourseFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selectedCourseCode, setSelectedCourseCode] = useState<string | null>(null);
+  const [activeResource, setActiveResource] = useState<StudentMaterial | null>(null);
+  const [activeVideo, setActiveVideo] = useState<StudentMaterial | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const searchWords = useMemo(() => search.trim().toLowerCase().split(/\s+/).filter(Boolean), [search]);
+
+  const filteredMaterials = useMemo(
+    () => studentLearningMaterials.filter((material) => {
+      if (courseFilter === "enrolled" && !enrolledMaterialCourseCodes.has(material.course)) return false;
+      if (courseFilter !== "all" && courseFilter !== "enrolled" && material.course !== courseFilter) return false;
+      const searchable = `${material.title} ${material.course} ${materialCourseNames[material.course] ?? ""} ${material.category} ${material.fileType} ${material.description ?? ""}`;
+      return matchesMaterialSearch(searchWords, searchable);
+    }),
+    [courseFilter, searchWords],
+  );
+
+  const groupedMaterials = useMemo(() => {
+    const groups = new Map<string, Map<string, Map<StudentMaterialCategory, StudentMaterial[]>>>();
+    filteredMaterials.forEach((material) => {
+      const week = material.week ?? "Other materials";
+      if (!groups.has(material.course)) groups.set(material.course, new Map());
+      const courseWeeks = groups.get(material.course)!;
+      if (!courseWeeks.has(week)) courseWeeks.set(week, new Map());
+      const weekCategories = courseWeeks.get(week)!;
+      if (!weekCategories.has(material.category)) weekCategories.set(material.category, []);
+      weekCategories.get(material.category)!.push(material);
+    });
+    return groups;
+  }, [filteredMaterials]);
+  const selectedCourseWeeks = selectedCourseCode ? groupedMaterials.get(selectedCourseCode) : undefined;
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  return (
+    <div className="p-4 sm:p-6">
+      {selectedCourseCode ? (
+        <div>
+          <button
+            type="button"
+            onClick={() => setSelectedCourseCode(null)}
+            className="mb-4 rounded-lg px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+          >
+            <span aria-hidden="true" className="mr-1">←</span> Back to Learning Materials
+          </button>
+          <div className="mb-5">
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+              {selectedCourseCode} <span className="font-medium text-gray-600 dark:text-gray-300">· {materialCourseNames[selectedCourseCode] ?? selectedCourseCode}</span>
+            </h1>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Browse this course’s materials by week.</p>
           </div>
-        </div>
-      )}
-
-      {/* Material Preview / Download Modal */}
-      {activeMaterial && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setActiveMaterial(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4 animate-scale-in" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <IconFilePdf className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900 truncate max-w-xs">{activeMaterial.name}</h3>
-                  <p className="text-xs text-gray-400">{activeMaterial.course} · {activeMaterial.size ?? "1.8 MB"}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveMaterial(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition cursor-pointer"
-              >
-                ✕
-              </button>
+          {selectedCourseWeeks ? (
+            <div className="space-y-3">
+              {Array.from(selectedCourseWeeks, ([week, categories]) => (
+                <details
+                  key={week}
+                  open={searchWords.length > 0}
+                  className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-[#131b2e]"
+                >
+                  <summary className="cursor-pointer list-none px-4 py-4 text-sm font-medium text-gray-800 marker:hidden hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-gray-100 dark:hover:bg-gray-800/50 sm:px-5">
+                    {week}
+                  </summary>
+                  <div className="border-t border-gray-100 px-3 py-3 dark:border-gray-800 sm:px-5">
+                    <div className="space-y-4">
+                      {Array.from(categories, ([category, resources]) => (
+                        <section key={category}>
+                          <h2 className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">{category}</h2>
+                          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {resources.map((resource) => (
+                              <li key={resource.id} className="flex items-center justify-between gap-3 py-3">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{resource.title}</p>
+                                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{resource.fileType}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveResource(resource)}
+                                  className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                                >
+                                  {resource.category === "Lecture notes" || (!resource.href && resource.category === "Lab materials") ? "Download" : "Open"}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ))}
+                    </div>
+                  </div>
+                </details>
+              ))}
             </div>
-
-            <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 space-y-3 text-xs text-gray-600">
-              <div className="flex justify-between border-b border-gray-200/60 pb-2">
-                <span className="text-gray-500">Document Type:</span>
-                <span className="font-semibold text-gray-800">{activeMaterial.type ?? "Course Slide Handout"}</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-200/60 pb-2">
-                <span className="text-gray-500">Course Unit:</span>
-                <span className="font-semibold text-blue-700">{activeMaterial.course}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500">Publication Date:</span>
-                <span className="font-semibold text-gray-800">{activeMaterial.date ?? "Aug 2026"}</span>
-              </div>
-              <p className="text-gray-500 leading-relaxed pt-1">
-                Official learning resource verified by the School of Information Technology. Fully compliant with unit learning requirements.
+          ) : (
+            <p className="rounded-xl bg-white px-4 py-8 text-center text-sm text-gray-500 dark:bg-[#131b2e] dark:text-gray-400">
+              No learning materials match this search.
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="mb-5">
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Learning Materials</h1>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Browse resources by course and week.</p>
+          </div>
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Search learning materials</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
+              <input
+                type="search"
+                placeholder="Search learning materials"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-[#131b2e] dark:text-gray-100 dark:focus:ring-blue-900"
+              />
+            </label>
+            <label className="sr-only" htmlFor="materials-course-filter">Filter by course</label>
+            <select
+              id="materials-course-filter"
+              value={courseFilter}
+              onChange={(event) => setCourseFilter(event.target.value)}
+              className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-[#131b2e] dark:text-gray-100 dark:focus:ring-blue-900"
+            >
+              <option value="all">All courses</option>
+              <option value="enrolled">Enrolled subjects</option>
+              {Object.entries(materialCourseNames).map(([code, name]) => (
+                <option key={code} value={code}>{code} · {name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-3">
+            {Array.from(groupedMaterials, ([course, weeks]) => {
+              const resourceCount = Array.from(weeks.values()).reduce(
+                (count, categories) => count + Array.from(categories.values()).reduce((total, items) => total + items.length, 0),
+                0,
+              );
+              return (
+                <section key={course} aria-label={`${course} ${materialCourseNames[course] ?? course}`} className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-[#131b2e]">
+                  <button
+                    type="button"
+                    aria-label={`Open ${course} learning materials`}
+                    onClick={() => setSelectedCourseCode(course)}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left font-semibold text-gray-900 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-gray-100 dark:hover:bg-gray-800/50 sm:px-5"
+                  >
+                    <span>{course} <span className="font-normal text-gray-500 dark:text-gray-400">· {materialCourseNames[course] ?? course}</span></span>
+                    <span className="flex shrink-0 items-center gap-2 text-sm font-normal text-gray-500 dark:text-gray-400">
+                      {resourceCount}
+                      <IconChevronRight className="h-4 w-4 text-blue-700 dark:text-blue-300" />
+                    </span>
+                  </button>
+                </section>
+              );
+            })}
+            {filteredMaterials.length === 0 && (
+              <p className="rounded-xl bg-white px-4 py-8 text-center text-sm text-gray-500 dark:bg-[#131b2e] dark:text-gray-400">
+                No learning materials found. Try a different search or course.
               </p>
-            </div>
+            )}
+          </div>
+        </>
+      )}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveMaterial(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  showToast(`Downloaded ${activeMaterial.name}!`);
-                  setActiveMaterial(null);
-                }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all flex items-center gap-1.5 cursor-pointer"
-                style={{ background: "#1a3a9e" }}
-              >
-                <IconDownload className="w-3.5 h-3.5" />
-                <span>Download Document</span>
-              </button>
+      {activeResource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setActiveResource(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="student-material-title"
+            className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#131b2e] sm:p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="student-material-title" className="text-base font-semibold text-gray-900 dark:text-white">{activeResource.title}</h2>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  {activeResource.course} · {activeResource.fileType}
+                  {activeResource.size ? ` · ${activeResource.size}` : ""}
+                  {activeResource.duration ? ` · ${activeResource.duration}` : ""}
+                </p>
+              </div>
+              <button type="button" aria-label="Close resource details" onClick={() => setActiveResource(null)} className="rounded-lg px-2 py-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">✕</button>
+            </div>
+            {activeResource.description && (
+              <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">{activeResource.description}</p>
+            )}
+            {activeResource.date && <p className="text-xs text-gray-500 dark:text-gray-400">{activeResource.date}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveResource(null)} className="rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800">Close</button>
+              {activeResource.category === "Recordings" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveVideo(activeResource);
+                    setActiveResource(null);
+                  }}
+                  className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800"
+                >
+                  Watch recording
+                </button>
+              ) : activeResource.href ? (
+                <a href={activeResource.href} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">
+                  Open resource
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    showToast(`Downloaded ${activeResource.title}`);
+                    setActiveResource(null);
+                  }}
+                  className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800"
+                >
+                  Download
+                </button>
+              )}
             </div>
           </div>
         </div>
+      )}
+
+      {activeVideo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setActiveVideo(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="student-recording-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#131b2e]" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 p-5">
+              <div>
+                <h2 id="student-recording-title" className="font-semibold text-gray-900 dark:text-white">{activeVideo.title}</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{activeVideo.course} · {activeVideo.duration}</p>
+              </div>
+              <button type="button" aria-label="Close recording" onClick={() => setActiveVideo(null)} className="rounded-lg px-2 py-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">✕</button>
+            </div>
+            <div className="flex aspect-video items-center justify-center bg-gray-950 text-sm text-gray-300">Recorded lecture · {activeVideo.course}</div>
+            <div className="flex justify-end p-4">
+              <button
+                type="button"
+                onClick={() => showToast(`Transcript downloaded for ${activeVideo.title}`)}
+                className="mr-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+              >
+                Download Transcript
+              </button>
+              <button type="button" onClick={() => setActiveVideo(null)} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div role="status" className="fixed bottom-6 right-6 z-50 rounded-xl bg-gray-900 px-4 py-3 text-sm text-white shadow-xl">{toastMessage}</div>
       )}
     </div>
   );
@@ -8692,7 +8670,7 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
           )}
           {activeNav === "assignments" && <AssignmentsPage />}
           {activeNav === "quizzes" && <QuizzesPage groups={studentQuizGroups} onUpdateQuiz={handleUpdateQuiz} />}
-          {activeNav === "materials" && <LearningMaterialsPage />}
+          {activeNav === "materials" && <StudentMaterialsLibrary />}
           {activeNav === "grades" && <GradesPage />}
           {activeNav === "calendar" && <CalendarPage />}
           {activeNav === "announcements" && <AnnouncementsPage />}

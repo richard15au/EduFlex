@@ -280,24 +280,8 @@ const semesterGradeMap: Record<string, SemesterGradeData> = {
   },
 };
 
-const semesterOptions = [
-  { id: "Semester T226", label: "Semester T226" },
-  { id: "Semester T225", label: "Semester T225" },
-  { id: "Semester T224", label: "Semester T224" },
-];
-
 export function GradesPage() {
-  const [selectedSemester, setSelectedSemester] = useState("Semester T226");
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-
-  const currentData = semesterGradeMap[selectedSemester] ?? semesterGradeMap["Semester T226"];
-
-  const summary = [
-    { label: "GPA",               value: currentData.summary.gpa,       sub: currentData.summary.gpaSub },
-    { label: "Overall Average",   value: currentData.summary.average,   sub: currentData.summary.avgSub },
-    { label: "Completed Courses", value: currentData.summary.completed, sub: currentData.summary.compSub },
-    { label: "Credits Earned",    value: currentData.summary.credits,   sub: currentData.summary.creditsSub },
-  ];
+  const currentData = semesterGradeMap["Semester T226"];
 
   const courseColors: Record<string, string> = {
     ICT301: "#2563eb",
@@ -316,74 +300,8 @@ export function GradesPage() {
     <div className="p-7">
       <PageHeader
         title="Grades"
-        subtitle="View your academic performance and course results"
-        right={
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsDropdownOpen((prev) => !prev)}
-              aria-haspopup="listbox"
-              aria-expanded={isDropdownOpen}
-              className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 font-medium shadow-sm hover:border-gray-300 transition-colors cursor-pointer"
-            >
-              <span>{selectedSemester}</span>
-              <IconChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`} />
-            </button>
-
-            {isDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-10"
-                  onClick={() => setIsDropdownOpen(false)}
-                />
-                <div
-                  role="listbox"
-                  className="absolute right-0 mt-1.5 w-44 bg-white border border-gray-200 rounded-xl shadow-lg py-1.5 z-20 overflow-hidden"
-                >
-                  {semesterOptions.map((sem) => {
-                    const isSelected = sem.id === selectedSemester;
-                    return (
-                      <button
-                        key={sem.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        onClick={() => {
-                          setSelectedSemester(sem.id);
-                          setIsDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-3.5 py-2 text-sm transition-colors flex items-center justify-between ${
-                          isSelected
-                            ? "bg-blue-50 text-blue-700 font-semibold"
-                            : "text-gray-700 hover:bg-gray-50"
-                        }`}
-                      >
-                        <span>{sem.label}</span>
-                        {isSelected && (
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="w-3.5 h-3.5 text-blue-600 shrink-0">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-        }
+        subtitle="Assessment results for Semester T226"
       />
-
-      {/* Summary row */}
-      <div className="grid grid-cols-4 gap-5 mb-7">
-        {summary.map((s) => (
-          <div key={s.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{s.label}</p>
-            <p className="text-3xl font-extrabold text-gray-900 leading-none mb-1">{s.value}</p>
-            <p className="text-xs text-gray-400">{s.sub}</p>
-          </div>
-        ))}
-      </div>
 
       {/* Academic results by course OR Empty state */}
       {currentData.rows.length === 0 ? (
@@ -397,7 +315,7 @@ export function GradesPage() {
           </div>
           <h3 className="text-base font-bold text-gray-900 mb-1">No grade data available for this semester</h3>
           <p className="text-xs text-gray-400 max-w-md">
-            There are no recorded grades or assessment results available for {selectedSemester}. Please select another semester to view published academic records.
+            There are no recorded grades or assessment results available for {currentData.name}.
           </p>
         </div>
       ) : (
@@ -409,60 +327,68 @@ export function GradesPage() {
             const earned = released.reduce((a, r) => a + r.score, 0);
             const total  = released.reduce((a, r) => a + r.max, 0);
             return (
-              <div key={code} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                {/* Course header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100" style={{ background: `${accent}08` }}>
-                  <div className="flex items-center gap-3">
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{ background: accent }} />
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest mr-2" style={{ color: accent }}>{code}</span>
+              <details key={code} className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+                <summary
+                  className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-4 marker:hidden hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-6"
+                  style={{ background: `${accent}08` }}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: accent }} />
+                    <span className="min-w-0">
+                      <span className="mr-2 text-[10px] font-bold uppercase tracking-widest" style={{ color: accent }}>{code}</span>
                       <span className="text-sm font-semibold text-gray-800">{courseName}</span>
-                    </div>
-                  </div>
-                  {total > 0 && (
-                    <span className="text-sm font-bold" style={{ color: accent }}>{earned}/{total} released</span>
-                  )}
-                </div>
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-xs text-gray-500">{rows.length} assessment{rows.length !== 1 ? "s" : ""}</span>
+                    {total > 0 && <span className="text-sm font-bold" style={{ color: accent }}>{earned}/{total} released</span>}
+                  </span>
+                </summary>
 
-                {/* Table header */}
-                <div className="grid px-6 py-2.5 bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider gap-4"
-                  style={{ gridTemplateColumns: "2fr 1fr 80px 80px 100px" }}>
-                  {["Assessment", "Score", "/ Max", "Grade", "Status"].map((h) => (
-                    <span key={h}>{h}</span>
-                  ))}
+                <div className="border-t border-gray-100 px-3 sm:px-5">
+                  {rows.map((r, i) => {
+                    const pct = r.max > 0 && r.status === "Released" ? Math.round((r.score / r.max) * 100) : 0;
+                    return (
+                      <details key={`${code}-${i}`} className="border-b border-gray-100 last:border-b-0">
+                        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 marker:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
+                          <span className="min-w-0 flex-1 text-sm font-medium text-gray-800">{r.assessment}</span>
+                          <span className="flex items-center gap-3">
+                            <span className="text-sm font-semibold text-gray-700">
+                              {r.status === "Released" ? `${r.score}/${r.max}` : `—/${r.max}`}
+                            </span>
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${gradeColors[r.grade] ?? gradeColors["—"]}`}>{r.grade}</span>
+                            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${statusColors[r.status]}`}>{r.status}</span>
+                          </span>
+                        </summary>
+                        <div className="pb-4 pl-1 pr-2">
+                          {r.status === "Released" ? (
+                            <>
+                              <div className="mb-1 flex justify-between text-xs text-gray-500">
+                                <span>{pct}% of available marks</span>
+                                <span>{r.score} of {r.max}</span>
+                              </div>
+                              <div
+                                role="progressbar"
+                                aria-label={`${r.assessment} score`}
+                                aria-valuenow={pct}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                className="h-1.5 overflow-hidden rounded-full bg-gray-100"
+                              >
+                                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: accent }} />
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-xs text-gray-500">
+                              {r.status === "Pending" ? "This assessment has not been graded yet." : "No submission has been recorded."}
+                            </p>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
                 </div>
-
-                {/* Rows */}
-                {rows.map((r, i) => {
-                  const pct = r.max > 0 && r.status === "Released" ? Math.round((r.score / r.max) * 100) : 0;
-                  return (
-                    <div
-                      key={i}
-                      className="grid items-center px-6 py-4 border-b border-gray-50 last:border-0 hover:bg-blue-50/20 transition-colors gap-4"
-                      style={{ gridTemplateColumns: "2fr 1fr 80px 80px 100px" }}
-                    >
-                      <span className="text-sm font-medium text-gray-800">{r.assessment}</span>
-                      <div className="min-w-0">
-                        {r.status === "Released" ? (
-                          <>
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-sm font-bold text-gray-800">{r.score}</span>
-                            </div>
-                            <div className="w-full h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: accent }} />
-                            </div>
-                          </>
-                        ) : (
-                          <span className="text-sm text-gray-300">—</span>
-                        )}
-                      </div>
-                      <span className="text-sm text-gray-500">{r.max}</span>
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border w-fit ${gradeColors[r.grade] ?? gradeColors["—"]}`}>{r.grade}</span>
-                      <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border w-fit ${statusColors[r.status]}`}>{r.status}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              </details>
             );
           })}
         </div>
