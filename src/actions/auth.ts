@@ -63,7 +63,7 @@ function normalizeRole(role: PrismaUserRole): AuthRole {
 export async function loginAction(
   credentials: { email: string; password: string }
 ): Promise<AuthResponse> {
-  const email = credentials.email?.trim().toLowerCase();
+  let email = credentials.email?.trim().toLowerCase();
   const password = credentials.password;
 
   if (!email || !password) {
@@ -71,9 +71,41 @@ export async function loginAction(
   }
 
   try {
-    const user = await prisma.user.findUnique({
+    let user = await prisma.user.findUnique({
       where: { email },
     });
+
+    if (!user) {
+      let aliasEmail = email;
+
+      // Domain & ID alias normalization fallback for legacy domains
+      if (aliasEmail.endsWith("@eduflex.edu") || aliasEmail.endsWith("@eduflex.en-rich.me") || aliasEmail.endsWith("@richacademy.richv.win")) {
+        const userPart = aliasEmail.split("@")[0];
+        if (userPart === "2003988" || userPart === "20030988" || userPart === "richard") {
+          aliasEmail = "20030988@eduflex.richv.win";
+        } else {
+          aliasEmail = `${userPart}@eduflex.richv.win`;
+        }
+      }
+      // Short name aliases on authoritative domain
+      if (aliasEmail === "richard@eduflex.richv.win" || aliasEmail === "2003988@eduflex.richv.win") {
+        aliasEmail = "20030988@eduflex.richv.win";
+      } else if (aliasEmail === "yusuf@eduflex.richv.win") {
+        aliasEmail = "20027782@eduflex.richv.win";
+      } else if (aliasEmail === "sadia@eduflex.richv.win") {
+        aliasEmail = "20035294@eduflex.richv.win";
+      } else if (aliasEmail === "anita@eduflex.richv.win") {
+        aliasEmail = "anita.humagain@eduflex.richv.win";
+      } else if (aliasEmail === "rojit@eduflex.richv.win" || aliasEmail === "rojit.munankarmi@eduflex.richv.win") {
+        aliasEmail = "a.rojit.munankarmi@eduflex.richv.win";
+      }
+
+      if (aliasEmail !== email) {
+        user = await prisma.user.findUnique({
+          where: { email: aliasEmail },
+        });
+      }
+    }
 
     if (!user) {
       return { success: false, error: "Invalid email or password." };

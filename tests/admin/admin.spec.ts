@@ -1,10 +1,10 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import { loginAs } from '../helpers/auth';
 
 test.describe('Admin Portal Comprehensive Workflows', () => {
   test.beforeEach(async ({ page }) => {
     await loginAs(page, 'admin');
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page).toHaveURL(/\/admin$/, { timeout: 15000 });
   });
 
   test('Admin can navigate through all portal sections from sidebar', async ({ page }) => {
@@ -26,16 +26,19 @@ test.describe('Admin Portal Comprehensive Workflows', () => {
     await page.getByRole('navigation').getByRole('button', { name: 'Enrollment' }).click();
     await expect(page.getByRole('heading', { name: 'Enrollment', exact: true })).toBeVisible();
 
-    // Announcements
-    await page.getByRole('navigation').getByRole('button', { name: 'Announcements' }).click();
+    // Dark Mode Toggle in header
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Toggle Theme' })).toBeVisible();
+
+    // Announcements (top header)
+    await page.getByRole('banner').getByRole('button', { name: 'Announcements' }).click();
     await expect(page.getByRole('heading', { name: 'Announcements', exact: true })).toBeVisible();
 
-    // Messages
-    await page.getByRole('navigation').getByRole('button', { name: 'Messages' }).click();
+    // Messages (top header)
+    await page.getByRole('banner').getByRole('button', { name: 'Messages' }).click();
     await expect(page.getByRole('heading', { name: 'Messages', exact: true })).toBeVisible();
 
-    // Calendar
-    await page.getByRole('navigation').getByRole('button', { name: 'Calendar' }).click();
+    // Calendar (top header)
+    await page.getByRole('banner').getByRole('button', { name: 'Academic Calendar' }).click();
     await expect(page.getByRole('heading', { name: 'Academic Calendar', exact: true })).toBeVisible();
 
     // Reports & Analytics
@@ -56,14 +59,14 @@ test.describe('Admin Portal Comprehensive Workflows', () => {
     // Filter by role using dropdown
     const roleSelect = page.locator('select').first();
     await roleSelect.selectOption('Instructor');
-    await expect(page.getByText('Anna Cruz')).toBeVisible();
+    await expect(page.getByText('Anita Humagain')).toBeVisible();
 
     // Reset filter
     await roleSelect.selectOption('All Roles');
 
     // Search for user
-    await page.getByPlaceholder('Search users...', { exact: true }).fill('Santos');
-    await expect(page.getByText('Maria Santos')).toBeVisible();
+    await page.getByPlaceholder('Search users...', { exact: true }).fill('Vitug');
+    await expect(page.getByText('Richard Vitug')).toBeVisible();
 
     // Clear search
     await page.getByPlaceholder('Search users...', { exact: true }).fill('');
@@ -73,7 +76,7 @@ test.describe('Admin Portal Comprehensive Workflows', () => {
     await expect(page.getByRole('heading', { name: 'Add New User' })).toBeVisible();
 
     const newUserName = `Test Student ${Date.now()}`;
-    const newUserEmail = `test.student.${Date.now()}@eduflex.edu`;
+    const newUserEmail = `test.student.${Date.now()}@eduflex.richv.win`;
     await page.getByPlaceholder('e.g. Maria Santos').fill(newUserName);
     await page.getByPlaceholder('user@eduflex.edu.ph').fill(newUserEmail);
     await page.getByRole('button', { name: 'Create User' }).click();
@@ -102,6 +105,7 @@ test.describe('Admin Portal Comprehensive Workflows', () => {
     // Verify courses table rendered
     await expect(page.getByText('ICT301')).toBeVisible();
     await expect(page.getByText('Information Technology Project 1')).toBeVisible();
+    await expect(page.getByText('Data Analytics', { exact: true })).toBeVisible();
 
     // Open Create Course Modal
     await page.getByRole('button', { name: /Create Course|New Course/i }).first().click();

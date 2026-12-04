@@ -4,6 +4,12 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import AdminUserManagement, { User as AdminUserManagementUser } from "./AdminUserManagement";
 import { getSessionUser, getInitials } from "./auth";
 import {
+  getStaffAnnouncementsAction,
+  createStaffAnnouncementAction,
+  updateStaffAnnouncementAction,
+  deleteStaffAnnouncementAction,
+} from "./actions/instructor";
+import {
   AdminUser,
   AdminPendingItem,
   AdminCourse,
@@ -213,9 +219,6 @@ const adminNavItems = [
   { label: "User Management",   icon: <IconUsers />,        id: "users" },
   { label: "Course Management", icon: <IconBook />,         id: "courses" },
   { label: "Enrollment",        icon: <IconEnrollment />,   id: "enrollment" },
-  { label: "Announcements",     icon: <IconAnnouncement />, id: "announcements" },
-  { label: "Messages",          icon: <IconMail />,         id: "messages" },
-  { label: "Calendar",          icon: <IconCalendar />,     id: "calendar" },
   { label: "Reports & Analytics",icon: <IconBarChart />,    id: "reports" },
   { label: "System Settings",   icon: <IconSettings />,     id: "settings" },
 ];
@@ -361,6 +364,8 @@ function AdminHeader({
   searchPool,
   unreadMessagesCount,
   onToggleMobileMenu,
+  theme = "Light",
+  onToggleTheme,
 }: {
   sidebarW: string;
   userName: string;
@@ -369,6 +374,8 @@ function AdminHeader({
   searchPool: AdminSearchItem[];
   unreadMessagesCount: number;
   onToggleMobileMenu?: () => void;
+  theme?: "Light" | "Dark";
+  onToggleTheme?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -539,6 +546,31 @@ function AdminHeader({
       <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
+          onClick={onToggleTheme}
+          className="relative text-gray-500 hover:text-blue-700 transition-colors p-1.5 rounded-full hover:bg-gray-100 cursor-pointer"
+          title={theme === "Dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label="Toggle Theme"
+        >
+          {theme === "Dark" ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          )}
+        </button>
+        <button
+          type="button"
           onClick={() => setActive && setActive("calendar")}
           className="relative text-gray-500 hover:text-blue-700 transition-colors p-1.5 rounded-full hover:bg-gray-100 cursor-pointer"
           title="Academic Calendar"
@@ -698,7 +730,7 @@ function AdminDashboardHome({
           </div>
           <div className="flex items-center gap-2 text-sm text-gray-500 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-sm">
             <IconClock className="w-4 h-4 text-gray-400" />
-            <span>Sep 2, 2026 — Trimester 2, 2026</span>
+            <span>Sep 2, 2026 — Trimester 3, 2026</span>
           </div>
         </div>
       </div>
@@ -725,7 +757,7 @@ function AdminDashboardHome({
           <p className="text-white font-semibold text-sm mb-0.5">Admin Notice</p>
           <div className="overflow-hidden">
             <p className="marquee-text text-blue-200 text-sm">
-              {latestAnnouncement?.title ? `${latestAnnouncement.title}: ${latestAnnouncement.desc}` : "Semester enrollment is now open — 47 new enrollment requests pending review."} &nbsp;&nbsp; {pending.length} pending approvals requiring review. &nbsp;&nbsp; LMS platform operational.
+              {latestAnnouncement?.title ? `${latestAnnouncement.title}: ${latestAnnouncement.desc}` : "Trimester 3 enrollment is now open."} &nbsp;&nbsp; {pending.length} pending approvals requiring review. &nbsp;&nbsp; LMS platform operational.
             </p>
           </div>
         </div>
@@ -1017,7 +1049,7 @@ function AdminCourseManagement({
   const [formInstructor, setFormInstructor] = useState("");
   const [formCapacity, setFormCapacity] = useState(120);
   const [formSemester, setFormSemester] = useState("T2 2026");
-  const [formStatus, setFormStatus] = useState<"Active" | "Draft" | "Archived">("Active");
+  const [formStatus, setFormStatus] = useState<"Active" | "Draft" | "Archived" | "Completed">("Active");
   const [formDesc, setFormDesc] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -1032,7 +1064,7 @@ function AdminCourseManagement({
     setFormCode("");
     setFormName("");
     setFormFaculty("School of ICT");
-    setFormInstructor(instructors[0]?.name || "Prof. Sarita Koirala");
+    setFormInstructor(instructors[0]?.name || "Anita Humagain");
     setFormCapacity(120);
     setFormSemester("T2 2026");
     setFormStatus("Active");
@@ -1517,7 +1549,7 @@ function AdminCourseManagement({
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-100">
-                <span className="text-gray-400">Semester Offering</span>
+                <span className="text-gray-400">Trimester Offering</span>
                 <span className="font-medium text-gray-800">{modalState.course.semester}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-100">
@@ -1600,7 +1632,7 @@ function AdminEnrollment({
 }) {
   const [search, setSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState("All Courses");
-  const [semesterFilter, setSemesterFilter] = useState("All Semesters");
+  const [semesterFilter, setSemesterFilter] = useState("All Trimesters");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [page, setPage] = useState(1);
 
@@ -1611,7 +1643,7 @@ function AdminEnrollment({
   // Enrollment modal workflow states
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [selectedCourseCode, setSelectedCourseCode] = useState("");
-  const [selectedSemester, setSelectedSemester] = useState("T2 2026");
+  const [selectedSemester, setSelectedSemester] = useState("T3 2026");
   const [eligibilityResult, setEligibilityResult] = useState<{
     checked: boolean;
     eligible: boolean;
@@ -1621,7 +1653,7 @@ function AdminEnrollment({
   const resetEnrollWorkflow = () => {
     setSelectedStudentId("");
     setSelectedCourseCode("");
-    setSelectedSemester("T2 2026");
+    setSelectedSemester("T3 2026");
     setEligibilityResult(null);
   };
 
@@ -1742,7 +1774,7 @@ function AdminEnrollment({
         r.courseName.toLowerCase().includes(q) ||
         r.courseCode.toLowerCase().includes(q);
       const matchCourse = courseFilter === "All Courses" || r.courseCode === courseFilter;
-      const matchSemester = semesterFilter === "All Semesters" || r.semester === semesterFilter;
+      const matchSemester = semesterFilter === "All Trimesters" || r.semester === semesterFilter;
       const matchStatus = statusFilter === "All Status" || r.status === statusFilter;
       return matchSearch && matchCourse && matchSemester && matchStatus;
     });
@@ -1760,7 +1792,7 @@ function AdminEnrollment({
   const handleTotalStudentsClick = () => {
     setSearch("");
     setCourseFilter("All Courses");
-    setSemesterFilter("All Semesters");
+    setSemesterFilter("All Trimesters");
     setStatusFilter("All Status");
     setPage(1);
   };
@@ -1787,8 +1819,8 @@ function AdminEnrollment({
     }, 50);
   };
 
-  const handleCurrentSemesterClick = () => {
-    setSemesterFilter("T2 2026");
+  const handleCurrentTrimesterClick = () => {
+    setSemesterFilter("T3 2026");
     setPage(1);
   };
 
@@ -1821,7 +1853,7 @@ function AdminEnrollment({
             icon: <IconUsers />,
             bg: "bg-blue-50 text-blue-600",
             onClick: handleTotalStudentsClick,
-            active: courseFilter === "All Courses" && semesterFilter === "All Semesters" && statusFilter === "All Status" && !search,
+            active: courseFilter === "All Courses" && semesterFilter === "All Trimesters" && statusFilter === "All Status" && !search,
           },
           {
             label: "Active Enrollments",
@@ -1840,12 +1872,12 @@ function AdminEnrollment({
             active: courseFilter !== "All Courses",
           },
           {
-            label: "Current Semester",
-            value: "T2 2026",
+            label: "Current Trimester",
+            value: "T3 2026",
             icon: <IconCalendar />,
             bg: "bg-orange-50 text-orange-500",
-            onClick: handleCurrentSemesterClick,
-            active: semesterFilter === "T2 2026",
+            onClick: handleCurrentTrimesterClick,
+            active: semesterFilter === "T3 2026",
           },
         ].map((s) => (
           <div
@@ -1906,10 +1938,9 @@ function AdminEnrollment({
               onChange={(e) => { setSemesterFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 border-none cursor-pointer"
             >
-              <option>All Semesters</option>
-              <option>T2 2026</option>
+              <option>All Trimesters</option>
+              <option>T3 2026</option>
               <option>T1 2026</option>
-              <option>T3 2025</option>
             </select>
             <select
               value={statusFilter}
@@ -1931,7 +1962,7 @@ function AdminEnrollment({
               <Th>Student ID</Th>
               <Th>Course</Th>
               <Th>Course Code</Th>
-              <Th>Semester</Th>
+              <Th>Trimester</Th>
               <Th>Enrollment Date</Th>
               <Th>Status</Th>
               <Th>Actions</Th>
@@ -2108,15 +2139,14 @@ function AdminEnrollment({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">Semester</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5">Trimester</label>
                 <select
                   value={selectedSemester}
                   onChange={(e) => setSelectedSemester(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-800 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:bg-white transition cursor-pointer"
                 >
-                  <option>Trimester 2, 2026</option>
-                  <option>Trimester 1, 2026</option>
-                  <option>Trimester 3, 2025</option>
+                  <option>T3 2026</option>
+                  <option>T1 2026</option>
                 </select>
               </div>
 
@@ -2570,6 +2600,32 @@ function AdminAnnouncements({
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
+    let mounted = true;
+    getStaffAnnouncementsAction().then((res) => {
+      if (!mounted || !res.success || !res.announcements) return;
+      const mapped: AdminAnnouncementItem[] = res.announcements.map((a) => ({
+        id: a.id,
+        title: a.title,
+        desc: a.body,
+        date: a.publishedAt,
+        author: a.authorName,
+        audience:
+          a.audience === "STUDENTS"
+            ? "Students"
+            : a.audience === "INSTRUCTORS"
+              ? "Instructors"
+              : "All Users",
+        status: a.status === "DRAFT" ? "Draft" : a.status === "SCHEDULED" ? "Scheduled" : "Published",
+        course: a.courseCode || undefined,
+      }));
+      setAnnouncements(mapped);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [setAnnouncements]);
+
+  useEffect(() => {
     if (initialAction === "create") {
       openCreate();
       if (onClearInitialAction) onClearInitialAction();
@@ -2604,11 +2660,12 @@ function AdminAnnouncements({
     }
 
     if (modalState?.type === "create") {
+      const tempId = `ANN-${String(Date.now()).slice(-4)}`;
       const newAnn: AdminAnnouncementItem = {
-        id: `ANN-${String(Date.now()).slice(-4)}`,
+        id: tempId,
         title: formTitle.trim(),
         desc: formDesc.trim(),
-        date: "Sep 2, 2026",
+        date: new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
         author: "Admin Office",
         audience: formAudience,
         status: formStatus,
@@ -2616,9 +2673,23 @@ function AdminAnnouncements({
       };
       setAnnouncements([newAnn, ...announcements]);
       onShowToast(`Announcement "${newAnn.title}" created successfully.`);
+      createStaffAnnouncementAction({
+        title: newAnn.title,
+        body: newAnn.desc,
+        audience: formAudience,
+        status: formStatus,
+        courseCode: formCourse || undefined,
+      }).then((res) => {
+        if (res.success && res.announcement) {
+          setAnnouncements((prev) =>
+            prev.map((a) => (a.id === tempId ? { ...a, id: res.announcement!.id, author: res.announcement!.authorName } : a))
+          );
+        }
+      }).catch(() => {});
     } else if (modalState?.type === "edit" && modalState.announcement) {
+      const targetId = modalState.announcement.id;
       const updated = announcements.map((a) =>
-        a.id === modalState.announcement!.id
+        a.id === targetId
           ? {
               ...a,
               title: formTitle.trim(),
@@ -2631,6 +2702,16 @@ function AdminAnnouncements({
       );
       setAnnouncements(updated);
       onShowToast(`Announcement updated.`);
+      if (!targetId.startsWith("ANN-")) {
+        updateStaffAnnouncementAction({
+          id: targetId,
+          title: formTitle.trim(),
+          body: formDesc.trim(),
+          audience: formAudience,
+          status: formStatus,
+          courseCode: formCourse || undefined,
+        }).catch(() => {});
+      }
     }
     setModalState(null);
   };
@@ -2639,6 +2720,9 @@ function AdminAnnouncements({
     setAnnouncements((prev) => prev.filter((a) => a.id !== id));
     setModalState(null);
     onShowToast("Announcement deleted.");
+    if (!id.startsWith("ANN-")) {
+      deleteStaffAnnouncementAction(id).catch(() => {});
+    }
   };
 
   const filtered = announcements.filter((item) => {
@@ -3635,6 +3719,55 @@ function AdminSystemSettings({
 }) {
   const [settings, setSettings] = useState<AdminSystemSettingsData>(INITIAL_ADMIN_SETTINGS);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<{
+    primaryProvider: string;
+    primaryBucket: string;
+    r2BackupProvider: string;
+    r2Bucket: string;
+  } | null>(null);
+  const [recentBackups, setRecentBackups] = useState<
+    { key: string; sizeBytes: number; lastModified: string; provider: string }[]
+  >([]);
+  const [isLoadingStorage, setIsLoadingStorage] = useState(true);
+  const [isRunningBackup, setIsRunningBackup] = useState(false);
+
+  const loadStorageStatus = async () => {
+    setIsLoadingStorage(true);
+    try {
+      const res = await fetch("/api/cron/nightly-backup?action=status");
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setStorageStatus(data.config);
+        setRecentBackups(data.recentBackups || []);
+      }
+    } catch {
+      // Ignore network errors
+    } finally {
+      setIsLoadingStorage(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadStorageStatus();
+  }, []);
+
+  const handleRunBackupNow = async () => {
+    setIsRunningBackup(true);
+    try {
+      const res = await fetch("/api/cron/nightly-backup", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onShowToast(`R2 backup complete (${data.backedUpFilesCount} files, ${data.dbSnapshotSizeBytes} B DB snapshot).`);
+        await loadStorageStatus();
+      } else {
+        onShowToast(data.error || "Backup failed.");
+      }
+    } catch {
+      onShowToast("Failed to trigger R2 backup.");
+    } finally {
+      setIsRunningBackup(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -3727,15 +3860,14 @@ function AdminSystemSettings({
           <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Academic Settings</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Current Semester</label>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Current Trimester</label>
               <select
                 value={settings.currentSemester}
                 onChange={(e) => updateSetting("currentSemester", e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-800 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:bg-white transition cursor-pointer"
               >
-                <option>Trimester 2, 2026</option>
+                <option>Trimester 3, 2026</option>
                 <option>Trimester 1, 2026</option>
-                <option>Trimester 3, 2025</option>
               </select>
             </div>
             <div>
@@ -3748,7 +3880,7 @@ function AdminSystemSettings({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Semester Start Date</label>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Trimester Start Date</label>
               <input
                 type="date"
                 value={settings.semesterStartDate}
@@ -3757,7 +3889,7 @@ function AdminSystemSettings({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Semester End Date</label>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Trimester End Date</label>
               <input
                 type="date"
                 value={settings.semesterEndDate}
@@ -3911,6 +4043,71 @@ function AdminSystemSettings({
           </button>
         </div>
       </form>
+
+      {/* Cloudflare R2 Object Storage & Nightly Backup Monitor (WBS 4.4) */}
+      <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm p-6 max-w-4xl">
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <div>
+            <h2 className="text-base font-bold text-gray-900">Cloudflare R2 Storage &amp; Nightly Backup Monitor</h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Live object storage status and automated 02:00 UTC Neon PostgreSQL + R2 disaster recovery snapshots.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleRunBackupNow()}
+            disabled={isRunningBackup}
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            style={{ background: "#1a3a9e" }}
+          >
+            {isRunningBackup ? "Running Backup..." : "Run Backup Now"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Primary Object Storage</p>
+            <p className="text-sm font-bold text-gray-900 mt-1">
+              {isLoadingStorage ? "Checking..." : storageStatus?.primaryBucket || "eduflex-objects"}
+            </p>
+            <p className="text-xs text-gray-600 mt-0.5">
+              Provider: <span className="font-semibold">{storageStatus?.primaryProvider || "checking"}</span>
+            </p>
+          </div>
+          <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-100">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">DR Backup Bucket (02:00 UTC)</p>
+            <p className="text-sm font-bold text-gray-900 mt-1">
+              {isLoadingStorage ? "Checking..." : storageStatus?.r2Bucket || "eduflex-dr-backups"}
+            </p>
+            <p className="text-xs text-gray-600 mt-0.5">
+              Provider: <span className="font-semibold">{storageStatus?.r2BackupProvider || "checking"}</span>
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+            Recent R2 Snapshots &amp; Manifests ({recentBackups.length})
+          </p>
+          {isLoadingStorage ? (
+            <p className="text-xs text-gray-400">Loading R2 backup history...</p>
+          ) : recentBackups.length === 0 ? (
+            <p className="text-xs text-gray-400">No backup snapshots recorded yet. Click &ldquo;Run Backup Now&rdquo; to create one.</p>
+          ) : (
+            <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden">
+              {recentBackups.slice(0, 6).map((b) => (
+                <div key={b.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-gray-50/40">
+                  <span className="font-mono text-gray-800 truncate">{b.key}</span>
+                  <div className="flex items-center gap-3 shrink-0 text-gray-500">
+                    <span>{(b.sizeBytes / 1024).toFixed(1)} KB</span>
+                    <span>{new Date(b.lastModified).toLocaleString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -3918,8 +4115,67 @@ function AdminSystemSettings({
 // ── Root Admin Dashboard ──────────────────────────────────────────────────────
 export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () => void }) {
   const [active, setActive] = useState("dashboard");
+  const hasRestoredTabRef = useRef(false);
+  const isPopStateRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromHash = () => {
+      const hash = window.location.hash;
+      const nextTab = hash.startsWith("#tab=") ? hash.slice(5) : "dashboard";
+      isPopStateRef.current = true;
+      setActive(nextTab || "dashboard");
+    };
+    window.addEventListener("popstate", syncFromHash);
+    window.addEventListener("hashchange", syncFromHash);
+    return () => {
+      window.removeEventListener("popstate", syncFromHash);
+      window.removeEventListener("hashchange", syncFromHash);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!hasRestoredTabRef.current) {
+      hasRestoredTabRef.current = true;
+      const hash = window.location.hash;
+      if (hash.startsWith("#tab=")) {
+        const savedTab = hash.slice(5);
+        if (savedTab && savedTab !== "dashboard") {
+          setActive(savedTab);
+          return;
+        }
+      }
+    }
+    const targetHash = active === "dashboard" ? "" : `#tab=${active}`;
+    const targetUrl = window.location.pathname + window.location.search + targetHash;
+    if (window.location.hash !== targetHash) {
+      if (isPopStateRef.current) {
+        isPopStateRef.current = false;
+      } else {
+        window.history.pushState(null, "", targetUrl);
+      }
+    } else {
+      isPopStateRef.current = false;
+    }
+  }, [active]);
   const [collapsed, setCollapsed] = useState(false);
   const [userName, setUserName] = useState("Rojit Munankarmi");
+  const [theme, setTheme] = useState<"Light" | "Dark">("Light");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = localStorage.getItem("eduflex_theme");
+    if (saved === "Dark" || saved === "Light") {
+      setTheme(saved);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.toggle("dark", theme === "Dark");
+    localStorage.setItem("eduflex_theme", theme);
+  }, [theme]);
 
   // Shared Admin State
   const [users, setUsers] = useState<AdminUser[]>(INITIAL_ADMIN_USERS);
@@ -4052,7 +4308,7 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
       id: "set-1",
       category: "Settings",
       title: "Institution & Academic Settings",
-      subtitle: "System configuration, semester terms, and contact info",
+      subtitle: "System configuration, trimester terms, and contact info",
       badgeColor: "bg-gray-100 text-gray-700",
       targetPage: "settings",
     });
@@ -4269,7 +4525,7 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
+    <div className={`min-h-screen ${theme === "Dark" ? "dark bg-[#0b0f19] text-gray-100" : "bg-gray-50 text-gray-900"}`} style={{ fontFamily: "'Outfit', sans-serif" }}>
       <AdminSidebar
         active={active}
         setActive={(nav) => {
@@ -4293,6 +4549,8 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
         searchPool={searchPool}
         unreadMessagesCount={unreadMessagesCount}
         onToggleMobileMenu={() => setMobileOpen((prev) => !prev)}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === "Dark" ? "Light" : "Dark"))}
       />
       <main
         className="pt-16 min-h-screen transition-all duration-300"

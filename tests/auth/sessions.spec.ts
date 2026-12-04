@@ -8,13 +8,13 @@ for (const role of Object.keys(seededAccounts) as SeededRole[]) {
     await loginAs(page, role);
 
     await expect(page).toHaveURL(new RegExp(`/${role}$`));
-    await expect(page.getByText(account.name, { exact: true })).toBeVisible();
+    await expect(page.getByText(account.name, { exact: true }).first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('eduflex_current_user')))
       .toContain(account.email);
 
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/${role}$`));
-    await expect(page.getByText(account.name, { exact: true })).toBeVisible();
+    await expect(page.getByText(account.name, { exact: true }).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Logout' }).click();
     await expect(page).toHaveURL('/');
@@ -33,7 +33,7 @@ for (const role of Object.keys(institutionalAccounts) as SeededRole[]) {
     await page.getByRole('button', { name: 'Log in' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/${role}$`));
-    await expect(page.getByText(account.name, { exact: true })).toBeVisible();
+    await expect(page.getByText(account.name, { exact: true }).first()).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/${role}$`));
@@ -47,7 +47,7 @@ for (const role of Object.keys(institutionalAccounts) as SeededRole[]) {
 
 test('case-insensitive email login works for instructor and admin accounts', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Email address').fill('  Anita.Humagain@RichAcademy.en-rich.me  ');
+  await page.getByLabel('Email address').fill('  Anita.Humagain@RichAcademy.richv.win  ');
   await page.locator('input[type="password"]').fill('instructor123');
   await page.getByRole('button', { name: 'Log in' }).click();
 
@@ -56,7 +56,7 @@ test('case-insensitive email login works for instructor and admin accounts', asy
 });
 
 test('trusted role determines portal access rather than email pattern alone', async ({ page }) => {
-  const customAdminLikeEmail = 'a.untrusted.user@richacademy.en-rich.me';
+  const customAdminLikeEmail = 'a.untrusted.user@richacademy.richv.win';
   await page.goto('/register');
   await page.getByLabel('Full name').fill('Untrusted Pattern User');
   await page.getByLabel('Email address').fill(customAdminLikeEmail);
@@ -94,7 +94,7 @@ test('self-registration cannot overwrite or downgrade seeded instructor/admin ro
 
   // Admin retains trusted "admin" role and lands on /admin
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByText(institutionalAccounts.admin.name, { exact: true })).toBeVisible();
+  await expect(page.getByText(institutionalAccounts.admin.name, { exact: true }).first()).toBeVisible();
 });
 
 test('invalid login shows an error and remains on the login page', async ({ page }) => {

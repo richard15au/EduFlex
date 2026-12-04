@@ -1,27 +1,28 @@
 import type { Metadata } from "next";
 import "../src/index.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://eduflex.edu";
+const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://eduflex.richv.win";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "EduFlex — Best Course Management Tools & University LMS",
+    default: "EduFlex — Lightweight Course Management Tool & University LMS",
     template: "%s | EduFlex LMS",
   },
   description:
-    "EduFlex is the premier modern course management platform for higher education. Featuring zero-latency lightning-fast, lightweight architecture, automated quiz grading, assignment rubrics, and dedicated Student, Instructor, and Admin portals.",
+    "EduFlex (eduflex.richv.win) is a lightweight course management tool and modern university LMS featuring fast Next.js Server Actions, automated quiz grading, assignment rubrics, and Student, Instructor, and Admin portals.",
   keywords: [
+    "EduFlex",
+    "EduFlex LMS",
+    "EduFlex RichV",
+    "EduFlex lightweight course management tool",
+    "EduFlex ICT302",
     "best course management tools",
     "course management tools for higher education",
     "top learning management system LMS",
     "modern university LMS software",
     "automated assignment grading and rubric tool",
-    "secure online quiz and exam platform with timer",
-    "fastest learning management system for schools",
-    "modern alternative to Canvas LMS",
     "student portal dashboard",
-    "EduFlex",
   ],
   authors: [{ name: "EduFlex Academic Systems" }],
   creator: "Richard Maceda Vitug",
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_AU",
     url: siteUrl,
-    siteName: "EduFlex LMS",
+    siteName: "EduFlex",
     title: "EduFlex — Best Course Management Tools & University LMS",
     description:
       "A flexible, high-performance cloud LMS for students, instructors, and university administrators with automated grading and instant course authoring.",
@@ -108,6 +109,14 @@ const faqSchema = {
   ],
 };
 
+const websiteSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "EduFlex",
+  alternateName: ["EduFlex LMS", "EduFlex Academic Systems"],
+  url: `${siteUrl}/`,
+};
+
 const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "EducationalOrganization",
@@ -123,6 +132,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
