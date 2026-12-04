@@ -70,6 +70,12 @@ const IconAnnouncement = () => (
     <path d="M19.07 4.93a10 10 0 010 14.14" />
   </svg>
 );
+const IconBell = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0">
+    <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 01-3.46 0" />
+  </svg>
+);
 const IconX = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={className}>
     <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -579,7 +585,7 @@ function AdminHeader({
           title="Announcements"
           aria-label="Announcements"
         >
-          <IconAnnouncement />
+          <IconBell />
           <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white" />
         </button>
         <button
