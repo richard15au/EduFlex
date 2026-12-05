@@ -435,3 +435,320 @@ export async function approveAllPendingAction(): Promise<{
     return { success: false, error: "Failed to approve pending requests." };
   }
 }
+
+export interface AdminCoursePerformanceDTO {
+  code: string;
+  name: string;
+  faculty: string;
+  instructor: string;
+  enrolled: number;
+  capacity: number;
+  status: string;
+  term: string;
+  avgScore: number;
+  submissionsCount: number;
+  gradedCount: number;
+}
+
+export interface AdminAnalyticsDTO {
+  totalStudents: number;
+  totalInstructors: number;
+  totalAdmins: number;
+  activeCourses: number;
+  totalEnrollments: number;
+  totalSubmissions: number;
+  gradedSubmissions: number;
+  pendingSubmissions: number;
+  avgPerformancePct: number;
+  gradeDistribution: {
+    HD: number;
+    DI: number;
+    CR: number;
+    P: number;
+    F: number;
+  };
+  coursePerformance: AdminCoursePerformanceDTO[];
+  generatedAt: string;
+}
+
+export interface AdminSystemSettingsDTO {
+  institutionName: string;
+  institutionEmail: string;
+  contactNumber: string;
+  timezone: string;
+  academicYear: string;
+  currentSemester: string;
+  semesterStartDate: string;
+  semesterEndDate: string;
+  enrollmentPeriod: string;
+  emailNotifications: boolean;
+  studentNotifications: boolean;
+  instructorNotifications: boolean;
+  systemAlerts: boolean;
+  passwordPolicy: string;
+  sessionTimeout: string;
+  twoFactorAuth: boolean;
+  loginSecurity: boolean;
+  language: string;
+  dateFormat: string;
+  theme: string;
+}
+
+/**
+ * WBS 6.1: Fetch live Reports & Analytics metrics directly from Neon PostgreSQL.
+ */
+export async function getAdminAnalyticsAction(): Promise<{
+  success: boolean;
+  analytics?: AdminAnalyticsDTO;
+  error?: string;
+}> {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const [users, courses, enrollments, submissions, grades] = await Promise.all([
+      prisma.user.findMany({ select: { role: true } }),
+      prisma.course.findMany({
+        include: {
+          instructor: { select: { name: true } },
+          enrollments: { select: { id: true } },
+          assignments: {
+            include: {
+              submissions: {
+                where: { isLatest: true },
+                select: { status: true, score: true, maxScore: true },
+              },
+            },
+          },
+          gradeRecords: { select: { score: true, maxScore: true, percentage: true } },
+        },
+        orderBy: { code: "asc" },
+      }),
+      prisma.enrollment.count(),
+      prisma.assignmentSubmission.findMany({
+        where: { isLatest: true },
+        select: { status: true, score: true, maxScore: true },
+      }),
+      prisma.gradeRecord.findMany({
+        select: { score: true, maxScore: true, percentage: true },
+      }),
+    ]);
+
+    const totalStudents = users.filter((u) => u.role === "STUDENT").length;
+    const totalInstructors = users.filter((u) => u.role === "INSTRUCTOR").length;
+    const totalAdmins = users.filter((u) => u.role === "ADMIN").length;
+    const activeCourses = courses.filter((c) => c.status === "ACTIVE").length;
+
+    const totalSubmissions = submissions.length;
+    const gradedSubmissions = submissions.filter(
+      (s) => s.status === "GRADED" || s.score !== null
+    ).length;
+    const pendingSubmissions = Math.max(0, totalSubmissions - gradedSubmissions);
+
+    const gradeDistribution = { HD: 0, DI: 0, CR: 0, P: 0, F: 0 };
+    const pcts: number[] = [];
+
+    for (const g of grades) {
+      const pct =
+        g.percentage !== null && g.percentage !== undefined
+          ? g.percentage
+          : g.maxScore > 0
+            ? (g.score / g.maxScore) * 100
+            : 0;
+      pcts.push(pct);
+      if (pct >= 85) gradeDistribution.HD += 1;
+      else if (pct >= 75) gradeDistribution.DI += 1;
+      else if (pct >= 65) gradeDistribution.CR += 1;
+      else if (pct >= 50) gradeDistribution.P += 1;
+      else gradeDistribution.F += 1;
+    }
+
+    const avgPerformancePct =
+      pcts.length > 0
+        ? Math.round((pcts.reduce((sum, v) => sum + v, 0) / pcts.length) * 10) / 10
+        : 0;
+
+    const coursePerformance: AdminCoursePerformanceDTO[] = courses.map((c) => {
+      const allSubs = c.assignments.flatMap((a) => a.submissions);
+      const gradedCount = allSubs.filter((s) => s.status === "GRADED" || s.score !== null).length;
+      const coursePcts = c.gradeRecords.map((g) =>
+        g.percentage !== null && g.percentage !== undefined
+          ? g.percentage
+          : g.maxScore > 0
+            ? (g.score / g.maxScore) * 100
+            : 0
+      );
+      const avgScore =
+        coursePcts.length > 0
+          ? Math.round((coursePcts.reduce((sum, v) => sum + v, 0) / coursePcts.length) * 10) / 10
+          : 0;
+
+      return {
+        code: c.code,
+        name: c.title,
+        faculty: c.faculty,
+        instructor: c.instructor?.name || "Unassigned",
+        enrolled: c.enrollments.length,
+        capacity: c.capacity,
+        status: c.status === "ACTIVE" ? "Active" : c.status === "ARCHIVED" ? "Archived" : "Completed",
+        term: `${c.term} ${c.academicYear}`,
+        avgScore,
+        submissionsCount: allSubs.length,
+        gradedCount,
+      };
+    });
+
+    return {
+      success: true,
+      analytics: {
+        totalStudents,
+        totalInstructors,
+        totalAdmins,
+        activeCourses,
+        totalEnrollments: enrollments,
+        totalSubmissions,
+        gradedSubmissions,
+        pendingSubmissions,
+        avgPerformancePct,
+        gradeDistribution,
+        coursePerformance,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    console.error("[getAdminAnalyticsAction] Error:", err);
+    return { success: false, error: "Failed to load analytics from Neon PostgreSQL." };
+  }
+}
+
+/**
+ * WBS 6.1: Load persisted System Settings from Neon PostgreSQL (SystemSetting table).
+ */
+export async function getAdminSystemSettingsAction(): Promise<{
+  success: boolean;
+  settings?: AdminSystemSettingsDTO;
+  updatedAt?: string;
+  error?: string;
+}> {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const row = await prisma.systemSetting.upsert({
+      where: { id: "default" },
+      update: {},
+      create: { id: "default" },
+    });
+
+    return {
+      success: true,
+      updatedAt: row.updatedAt.toISOString(),
+      settings: {
+        institutionName: row.institutionName,
+        institutionEmail: row.institutionEmail,
+        contactNumber: row.contactNumber,
+        timezone: row.timezone,
+        academicYear: row.academicYear,
+        currentSemester: row.currentSemester,
+        semesterStartDate: row.semesterStartDate
+          ? row.semesterStartDate.toISOString().slice(0, 10)
+          : "2026-07-06",
+        semesterEndDate: row.semesterEndDate
+          ? row.semesterEndDate.toISOString().slice(0, 10)
+          : "2026-10-23",
+        enrollmentPeriod: row.enrollmentPeriod,
+        emailNotifications: row.emailNotifications,
+        studentNotifications: row.studentNotifications,
+        instructorNotifications: row.instructorNotifications,
+        systemAlerts: row.systemAlerts,
+        passwordPolicy: row.passwordPolicy,
+        sessionTimeout: `${row.sessionTimeoutMins} minutes`,
+        twoFactorAuth: row.twoFactorAuth,
+        loginSecurity: row.loginSecurity,
+        language: row.language,
+        dateFormat: row.dateFormat,
+        theme: row.theme,
+      },
+    };
+  } catch (err) {
+    console.error("[getAdminSystemSettingsAction] Error:", err);
+    return { success: false, error: "Failed to load system settings from Neon PostgreSQL." };
+  }
+}
+
+/**
+ * WBS 6.1: Persist System Settings directly to Neon PostgreSQL (SystemSetting table).
+ */
+export async function saveAdminSystemSettingsAction(
+  input: AdminSystemSettingsDTO
+): Promise<{ success: boolean; updatedAt?: string; error?: string }> {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const parsedMins = parseInt(String(input.sessionTimeout || "60"), 10);
+    const sessionTimeoutMins = Number.isFinite(parsedMins) && parsedMins >= 5 ? parsedMins : 60;
+    const startDate = input.semesterStartDate ? new Date(input.semesterStartDate) : null;
+    const endDate = input.semesterEndDate ? new Date(input.semesterEndDate) : null;
+
+    const saved = await prisma.systemSetting.upsert({
+      where: { id: "default" },
+      update: {
+        institutionName: input.institutionName.trim() || "EduFlex University",
+        institutionEmail: input.institutionEmail.trim() || "admin@eduflex.richv.win",
+        contactNumber: input.contactNumber.trim(),
+        timezone: input.timezone,
+        academicYear: input.academicYear,
+        currentSemester: input.currentSemester,
+        semesterStartDate: startDate && !Number.isNaN(startDate.getTime()) ? startDate : null,
+        semesterEndDate: endDate && !Number.isNaN(endDate.getTime()) ? endDate : null,
+        enrollmentPeriod: input.enrollmentPeriod,
+        emailNotifications: Boolean(input.emailNotifications),
+        studentNotifications: Boolean(input.studentNotifications),
+        instructorNotifications: Boolean(input.instructorNotifications),
+        systemAlerts: Boolean(input.systemAlerts),
+        passwordPolicy: input.passwordPolicy,
+        sessionTimeoutMins,
+        twoFactorAuth: Boolean(input.twoFactorAuth),
+        loginSecurity: Boolean(input.loginSecurity),
+        language: input.language,
+        dateFormat: input.dateFormat,
+        theme: input.theme,
+      },
+      create: {
+        id: "default",
+        institutionName: input.institutionName.trim() || "EduFlex University",
+        institutionEmail: input.institutionEmail.trim() || "admin@eduflex.richv.win",
+        contactNumber: input.contactNumber.trim(),
+        timezone: input.timezone,
+        academicYear: input.academicYear,
+        currentSemester: input.currentSemester,
+        semesterStartDate: startDate && !Number.isNaN(startDate.getTime()) ? startDate : null,
+        semesterEndDate: endDate && !Number.isNaN(endDate.getTime()) ? endDate : null,
+        enrollmentPeriod: input.enrollmentPeriod,
+        emailNotifications: Boolean(input.emailNotifications),
+        studentNotifications: Boolean(input.studentNotifications),
+        instructorNotifications: Boolean(input.instructorNotifications),
+        systemAlerts: Boolean(input.systemAlerts),
+        passwordPolicy: input.passwordPolicy,
+        sessionTimeoutMins,
+        twoFactorAuth: Boolean(input.twoFactorAuth),
+        loginSecurity: Boolean(input.loginSecurity),
+        language: input.language,
+        dateFormat: input.dateFormat,
+        theme: input.theme,
+      },
+    });
+
+    return { success: true, updatedAt: saved.updatedAt.toISOString() };
+  } catch (err) {
+    console.error("[saveAdminSystemSettingsAction] Error:", err);
+    return { success: false, error: "Failed to save system settings to Neon PostgreSQL." };
+  }
+}

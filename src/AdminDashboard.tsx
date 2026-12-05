@@ -10,6 +10,12 @@ import {
   deleteStaffAnnouncementAction,
 } from "./actions/instructor";
 import {
+  getAdminAnalyticsAction,
+  getAdminSystemSettingsAction,
+  saveAdminSystemSettingsAction,
+  type AdminAnalyticsDTO,
+} from "./actions/admin";
+import {
   AdminUser,
   AdminPendingItem,
   AdminCourse,
@@ -2284,23 +2290,36 @@ function SimpleLineChart() {
   );
 }
 
-function SimpleBarChart({ courses }: { courses: AdminCourse[] }) {
-  const bars = courses.slice(0, 5).map((c, idx) => {
-    const defaultVals = [84, 91, 74, 68, 79];
-    const colors = ["#2563eb", "#16a34a", "#db2777", "#7c3aed", "#ea580c"];
-    return {
-      label: c.code,
-      value: defaultVals[idx % defaultVals.length],
-      color: colors[idx % colors.length],
-    };
-  });
+function SimpleBarChart({
+  courses,
+  livePerformance,
+}: {
+  courses: AdminCourse[];
+  livePerformance?: AdminAnalyticsDTO["coursePerformance"];
+}) {
+  const colors = ["#2563eb", "#16a34a", "#db2777", "#7c3aed", "#ea580c"];
+  const bars =
+    livePerformance && livePerformance.length > 0
+      ? livePerformance.slice(0, 5).map((c, idx) => ({
+          label: c.code,
+          value: Math.round(c.avgScore),
+          color: colors[idx % colors.length],
+        }))
+      : courses.slice(0, 5).map((c, idx) => {
+          const defaultVals = [84, 91, 74, 68, 79];
+          return {
+            label: c.code,
+            value: defaultVals[idx % defaultVals.length],
+            color: colors[idx % colors.length],
+          };
+        });
 
   return (
     <div className="flex items-end gap-4 h-32 px-2">
       {bars.map((b) => (
         <div key={b.label} className="flex-1 flex flex-col items-center gap-1.5">
           <span className="text-[10px] font-bold" style={{ color: b.color }}>{b.value}%</span>
-          <div className="w-full rounded-t-md transition-all duration-500" style={{ background: b.color, height: `${(b.value / 100) * 96}px` }} />
+          <div className="w-full rounded-t-md transition-all duration-500" style={{ background: b.color, height: `${Math.max(8, (b.value / 100) * 96)}px` }} />
           <span className="text-[10px] text-gray-500 font-semibold truncate">{b.label}</span>
         </div>
       ))}
@@ -2323,11 +2342,29 @@ function AdminReports({
   onClearInitialAction?: () => void;
   onShowToast: (msg: string) => void;
 }) {
-  const [semester, setSemester] = useState("T2 2026");
+  const [semester, setSemester] = useState("T3 2026");
   const [showGenerateModal, setShowGenerateModal] = useState(initialAction === "generate");
   const [reportType, setReportType] = useState("Academic Performance Audit");
   const [reportFormat, setReportFormat] = useState("CSV Spreadsheet");
   const [generating, setGenerating] = useState(false);
+  const [liveAnalytics, setLiveAnalytics] = useState<AdminAnalyticsDTO | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(true);
+
+  const loadAnalytics = async () => {
+    setLoadingAnalytics(true);
+    try {
+      const res = await getAdminAnalyticsAction();
+      if (res.success && res.analytics) {
+        setLiveAnalytics(res.analytics);
+      }
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, []);
 
   useEffect(() => {
     if (initialAction === "generate") {
@@ -2336,26 +2373,40 @@ function AdminReports({
     }
   }, [initialAction]);
 
-  const totalStudents = users.filter((u) => u.role === "Student").length;
-  const activeCourses = courses.filter((c) => c.status === "Active").length;
-  const instructorsCount = users.filter((u) => u.role === "Instructor").length;
+  const totalStudents = liveAnalytics?.totalStudents ?? users.filter((u) => u.role === "Student").length;
+  const activeCourses = liveAnalytics?.activeCourses ?? courses.filter((c) => c.status === "Active").length;
+  const instructorsCount = liveAnalytics?.totalInstructors ?? users.filter((u) => u.role === "Instructor").length;
+  const avgPerformanceDisplay =
+    liveAnalytics && liveAnalytics.avgPerformancePct > 0
+      ? `${liveAnalytics.avgPerformancePct}%`
+      : "—";
 
   const handleExportCSV = () => {
-    const headers = "Course Code,Course Name,Faculty,Instructor,Enrolled Students,Capacity,Status,Semester\n";
-    const rows = courses
-      .map(
-        (c) =>
-          `"${c.code}","${c.name}","${c.faculty}","${c.instructor}",${c.students},${c.capacity},"${c.status}","${c.semester}"`
-      )
-      .join("\n");
+    const sourceCourses = liveAnalytics?.coursePerformance ?? [];
+    const headers =
+      "Course Code,Course Name,Faculty,Instructor,Enrolled Students,Capacity,Avg Score (%),Submissions,Graded,Status,Term\n";
+    const rows =
+      sourceCourses.length > 0
+        ? sourceCourses
+            .map(
+              (c) =>
+                `"${c.code}","${c.name}","${c.faculty}","${c.instructor}",${c.enrolled},${c.capacity},${c.avgScore},${c.submissionsCount},${c.gradedCount},"${c.status}","${c.term}"`
+            )
+            .join("\n")
+        : courses
+            .map(
+              (c) =>
+                `"${c.code}","${c.name}","${c.faculty}","${c.instructor}",${c.students},${c.capacity},0,0,0,"${c.status}","${c.semester}"`
+            )
+            .join("\n");
     const blob = new Blob([headers + rows], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `EduFlex_Course_Enrollment_Report_${semester.replace(/\s+/g, "_")}.csv`;
+    a.download = `EduFlex_Analytics_Report_${semester.replace(/\s+/g, "_")}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    onShowToast("Report exported successfully to CSV!");
+    onShowToast("Live Neon analytics report exported to CSV!");
   };
 
   const handleGenerateReportSubmit = (e: React.FormEvent) => {
@@ -2365,7 +2416,7 @@ function AdminReports({
       setGenerating(false);
       setShowGenerateModal(false);
       handleExportCSV();
-    }, 1200);
+    }, 800);
   };
 
   return (
@@ -2373,14 +2424,20 @@ function AdminReports({
       <PageHeader
         breadcrumb="Reports & Analytics"
         title="Reports & Analytics"
-        subtitle="Monitor academic activity and system performance"
+        subtitle="Monitor live Neon PostgreSQL academic activity, submissions, and grade performance"
         action={
           <div className="flex gap-2">
+            <button
+              onClick={() => void loadAnalytics()}
+              className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
+            >
+              {loadingAnalytics ? "Refreshing..." : "Refresh Live Data"}
+            </button>
             <button
               onClick={handleExportCSV}
               className="px-4 py-2 rounded-xl text-sm font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
             >
-              Export Report
+              Export CSV
             </button>
             <button
               onClick={() => setShowGenerateModal(true)}
@@ -2393,7 +2450,15 @@ function AdminReports({
         }
       />
 
-      <div className="flex justify-end mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          {liveAnalytics
+            ? `Connected to Neon PostgreSQL · ${liveAnalytics.totalSubmissions} submissions (${liveAnalytics.gradedSubmissions} graded, ${liveAnalytics.pendingSubmissions} pending)`
+            : loadingAnalytics
+              ? "Loading live Neon analytics..."
+              : "Using cached portal metrics"}
+        </div>
         <select
           value={semester}
           onChange={(e) => {
@@ -2402,9 +2467,9 @@ function AdminReports({
           }}
           className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-300 cursor-pointer shadow-sm"
         >
+          <option value="T3 2026">Semester T3 2026</option>
           <option value="T2 2026">Semester T2 2026</option>
           <option value="T1 2026">Semester T1 2026</option>
-          <option value="T3 2025">Semester T3 2025</option>
         </select>
       </div>
 
@@ -2413,7 +2478,7 @@ function AdminReports({
           { label: "Total Students",           value: String(totalStudents), icon: <IconUsers />,        bg: "bg-blue-50 text-blue-600" },
           { label: "Active Courses",            value: String(activeCourses), icon: <IconBook />,         bg: "bg-purple-50 text-purple-600" },
           { label: "Instructors",               value: String(instructorsCount), icon: <IconShield className="w-5 h-5"/>, bg: "bg-green-50 text-green-600" },
-          { label: "Avg Student Performance",   value: "84.2%", icon: <IconTrendingUp />,   bg: "bg-orange-50 text-orange-500" },
+          { label: "Avg Student Performance",   value: avgPerformanceDisplay, icon: <IconTrendingUp />,   bg: "bg-orange-50 text-orange-500" },
         ].map((s) => (
           <div key={s.label} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex items-center gap-3">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${s.bg}`}>{s.icon}</div>
@@ -2424,6 +2489,34 @@ function AdminReports({
           </div>
         ))}
       </div>
+
+      {liveAnalytics && (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 mb-5">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">
+              Live KOI Grade Band Distribution (Neon GradeRecord)
+            </p>
+            <span className="text-xs text-gray-400">
+              {liveAnalytics.gradedSubmissions} graded · {liveAnalytics.pendingSubmissions} awaiting grading
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-3">
+            {[
+              { code: "HD", label: "High Distinction", count: liveAnalytics.gradeDistribution.HD, cls: "bg-emerald-50 border-emerald-200 text-emerald-700" },
+              { code: "DI", label: "Distinction",      count: liveAnalytics.gradeDistribution.DI, cls: "bg-blue-50 border-blue-200 text-blue-700" },
+              { code: "CR", label: "Credit",           count: liveAnalytics.gradeDistribution.CR, cls: "bg-indigo-50 border-indigo-200 text-indigo-700" },
+              { code: "P",  label: "Pass",             count: liveAnalytics.gradeDistribution.P,  cls: "bg-amber-50 border-amber-200 text-amber-700" },
+              { code: "F",  label: "Fail",             count: liveAnalytics.gradeDistribution.F,  cls: "bg-red-50 border-red-200 text-red-700" },
+            ].map((band) => (
+              <div key={band.code} className={`rounded-xl border p-3 text-center ${band.cls}`}>
+                <p className="text-lg font-extrabold">{band.count}</p>
+                <p className="text-xs font-bold">{band.code}</p>
+                <p className="text-[10px] opacity-80 truncate">{band.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
@@ -2436,9 +2529,9 @@ function AdminReports({
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Student Performance by Course</p>
-            <span className="text-xs text-gray-400">Average pass rate</span>
+            <span className="text-xs text-gray-400">Live Neon average score</span>
           </div>
-          <SimpleBarChart courses={courses} />
+          <SimpleBarChart courses={courses} livePerformance={liveAnalytics?.coursePerformance} />
         </div>
       </div>
 
@@ -3719,6 +3812,14 @@ function AdminSystemSettings({
 }) {
   const [settings, setSettings] = useState<AdminSystemSettingsData>(INITIAL_ADMIN_SETTINGS);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSyncedAt, setSettingsSyncedAt] = useState<string | null>(null);
+  const [healthStatus, setHealthStatus] = useState<{
+    status: string;
+    dbConnected: boolean;
+    dbLatencyMs: number | null;
+    r2Configured: boolean;
+  } | null>(null);
   const [storageStatus, setStorageStatus] = useState<{
     primaryProvider: string;
     primaryBucket: string;
@@ -3734,11 +3835,23 @@ function AdminSystemSettings({
   const loadStorageStatus = async () => {
     setIsLoadingStorage(true);
     try {
-      const res = await fetch("/api/cron/nightly-backup?action=status");
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const [backupRes, healthRes] = await Promise.all([
+        fetch("/api/cron/nightly-backup?action=status"),
+        fetch("/api/health"),
+      ]);
+      const data = await backupRes.json();
+      if (backupRes.ok && data.success) {
         setStorageStatus(data.config);
         setRecentBackups(data.recentBackups || []);
+      }
+      const healthData = await healthRes.json();
+      if (healthData?.database) {
+        setHealthStatus({
+          status: healthData.status,
+          dbConnected: Boolean(healthData.database.connected),
+          dbLatencyMs: healthData.database.latencyMs ?? null,
+          r2Configured: Boolean(healthData.storage?.r2Configured),
+        });
       }
     } catch {
       // Ignore network errors
@@ -3749,6 +3862,20 @@ function AdminSystemSettings({
 
   useEffect(() => {
     void loadStorageStatus();
+    void (async () => {
+      const res = await getAdminSystemSettingsAction();
+      if (res.success && res.settings) {
+        setSettings(res.settings);
+        setSettingsSyncedAt(res.updatedAt ?? null);
+      } else {
+        try {
+          const stored = localStorage.getItem("eduflex_admin_settings");
+          if (stored) {
+            setSettings({ ...INITIAL_ADMIN_SETTINGS, ...JSON.parse(stored) });
+          }
+        } catch {}
+      }
+    })();
   }, []);
 
   const handleRunBackupNow = async () => {
@@ -3769,23 +3896,25 @@ function AdminSystemSettings({
     }
   };
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("eduflex_admin_settings");
-      if (stored) {
-        setSettings({ ...INITIAL_ADMIN_SETTINGS, ...JSON.parse(stored) });
-      }
-    } catch {}
-  }, []);
-
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingSettings(true);
     try {
-      localStorage.setItem("eduflex_admin_settings", JSON.stringify(settings));
-    } catch {}
-    setSavedFeedback(true);
-    onShowToast("System settings saved successfully!");
-    setTimeout(() => setSavedFeedback(false), 3000);
+      const res = await saveAdminSystemSettingsAction(settings);
+      try {
+        localStorage.setItem("eduflex_admin_settings", JSON.stringify(settings));
+      } catch {}
+      if (res.success) {
+        setSettingsSyncedAt(res.updatedAt ?? new Date().toISOString());
+        setSavedFeedback(true);
+        onShowToast("System settings saved to Neon PostgreSQL!");
+        setTimeout(() => setSavedFeedback(false), 3500);
+      } else {
+        onShowToast(res.error || "Failed to save system settings to Neon.");
+      }
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   const updateSetting = <K extends keyof AdminSystemSettingsData>(key: K, val: AdminSystemSettingsData[K]) => {
@@ -3797,14 +3926,41 @@ function AdminSystemSettings({
       <PageHeader
         breadcrumb="System Settings"
         title="System Settings"
-        subtitle="Manage system configuration, security policies, and institution preferences"
+        subtitle="Manage Neon-persisted institution configuration, security policies, health, and Cloudflare R2 backups"
       />
+
+      {healthStatus && (
+        <div className="mb-5 p-4 rounded-2xl bg-white border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border ${
+                healthStatus.dbConnected
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-red-50 text-red-700 border-red-200"
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${healthStatus.dbConnected ? "bg-emerald-500" : "bg-red-500"}`} />
+              Neon DB: {healthStatus.dbConnected ? `Connected (${healthStatus.dbLatencyMs ?? 0}ms)` : "Disconnected"}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              Cloudflare R2: {healthStatus.r2Configured ? "Active (eduflex-objects + eduflex-dr-backups)" : "Local Fallback"}
+            </span>
+          </div>
+          {settingsSyncedAt && (
+            <span className="text-gray-400">
+              Settings synced with Neon · {new Date(settingsSyncedAt).toLocaleString()}
+            </span>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleSave} className="space-y-5">
         {savedFeedback && (
           <div className="p-4 rounded-xl bg-green-50 border border-green-200 text-green-800 text-sm font-semibold flex items-center gap-2">
             <IconCheckCircle className="w-5 h-5 text-green-600" />
-            Settings saved successfully! Preferences have been updated and persisted locally.
+            {savingSettings
+              ? "Saving settings to Neon PostgreSQL..."
+              : "Settings saved successfully to Neon PostgreSQL!"}
           </div>
         )}
 
