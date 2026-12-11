@@ -351,21 +351,30 @@ export async function listR2Backups(prefix = "backups/"): Promise<StorageObjectS
   const r2 = getR2Config();
   if (r2.configured && r2.endpoint && r2.accessKeyId && r2.secretAccessKey) {
     const client = createS3Client(r2.endpoint, "auto", r2.accessKeyId, r2.secretAccessKey);
-    const res = await client.send(
-      new ListObjectsV2Command({
-        Bucket: r2.bucket,
-        Prefix: prefix,
-        MaxKeys: 200,
-      })
-    );
-    return (res.Contents ?? [])
-      .filter((item) => item.Key)
-      .map((item) => ({
-        key: item.Key!,
-        sizeBytes: item.Size ?? 0,
-        lastModified: (item.LastModified ?? new Date()).toISOString(),
-        provider: "cloudflare-r2",
-      }));
+    const allItems: StorageObjectSummary[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const res = await client.send(
+        new ListObjectsV2Command({
+          Bucket: r2.bucket,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        })
+      );
+      for (const item of res.Contents ?? []) {
+        if (!item.Key) continue;
+        allItems.push({
+          key: item.Key,
+          sizeBytes: item.Size ?? 0,
+          lastModified: (item.LastModified ?? new Date()).toISOString(),
+          provider: "cloudflare-r2",
+        });
+      }
+      continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (continuationToken);
+
+    return allItems.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
   }
 
   const allLocal = await walkLocalDir(LOCAL_R2_BACKUP_DIR, LOCAL_R2_BACKUP_DIR);
