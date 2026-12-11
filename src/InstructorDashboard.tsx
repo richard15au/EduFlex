@@ -3,6 +3,16 @@
 import { useState, useEffect, useRef } from "react";
 import { getSessionUser, getInitials } from "./auth";
 import {
+  getInstructorRoster,
+  getInstructorAssignmentDetails,
+  saveInstructorAssignmentGrade,
+} from "./actions/instructor";
+import type {
+  InstructorRosterCourse,
+  InstructorRosterStudent,
+  InstructorAssignmentDetails,
+} from "./actions/instructor";
+import {
   getSharedCourses,
   saveSharedCourses,
   getSharedSubmissions,
@@ -26,6 +36,7 @@ import {
   deleteStaffMaterialAction,
   type InstructorGradeRecordSummary,
   type InstructorGradingQueueItem,
+  type InstructorPendingGradingCount,
 } from "./actions/instructor";
 import {
   getStudentConversationsAction,
@@ -847,7 +858,7 @@ function ProgressBar({ pct, color }: { pct: number; color: string }) {
 }
 
 // ── Dashboard Page ────────────────────────────────────────────────────────────
-function DashboardHome({ setActive, userName }: { setActive: (id: string) => void; userName: string }) {
+function DashboardHome({ setActive, userName, onOpenCourse }: { setActive: (id: string) => void; userName: string; onOpenCourse: (code: string) => void }) {
   const greeting = userName.startsWith("Prof.") ? userName.split(" ").slice(0, 2).join(" ") : userName.split(" ")[0];
   const announcements = [
     {
@@ -916,6 +927,9 @@ function DashboardHome({ setActive, userName }: { setActive: (id: string) => voi
       {/* Header row */}
       <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
         <div>
+          <div className="w-10 h-10 mb-3 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center" aria-hidden="true">
+            <IconGraduationCap className="w-5 h-5" />
+          </div>
           <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
             <span>Instructor</span><span>/</span>
             <span className="text-gray-600">Dashboard</span>
@@ -930,37 +944,6 @@ function DashboardHome({ setActive, userName }: { setActive: (id: string) => voi
             <p className="text-[10px] text-gray-400">Term 3 · Sep 2026 – Dec 2026</p>
           </div>
         </div>
-      </div>
-
-      {/* Announcement / Notification Banner */}
-      <div
-        className="marquee-container rounded-2xl flex items-center gap-4 px-5 py-4 mb-6 overflow-hidden cursor-pointer shadow-sm hover:opacity-95 transition-opacity focus:outline-none focus:ring-2 focus:ring-blue-400 group"
-        style={{ background: "#1a3a9e" }}
-        onClick={() => setActive("announcements")}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setActive("announcements");
-          }
-        }}
-        aria-label="Instructor announcements ticker"
-      >
-        <div className="shrink-0 w-10 h-10 bg-amber-400 rounded-xl flex items-center justify-center text-amber-950">
-          <IconAnnouncement />
-        </div>
-        <div className="flex-1 overflow-hidden">
-          <p className="text-white font-semibold text-sm mb-0.5">Instructor Notice</p>
-          <div className="overflow-hidden">
-            <p className="marquee-text text-blue-200 text-sm">
-              Teaching Term 1 underway. &nbsp;&nbsp; ICT301 Milestone 2 submissions due September 5. &nbsp;&nbsp; 12 submissions awaiting evaluation. &nbsp;&nbsp; Faculty meeting scheduled for September 10 in Room IT-301.
-            </p>
-          </div>
-        </div>
-        <span className="shrink-0 text-blue-200">
-          <IconChevronRight />
-        </span>
       </div>
 
       {/* Summary cards */}
@@ -991,30 +974,26 @@ function DashboardHome({ setActive, userName }: { setActive: (id: string) => voi
         />
       </div>
 
-      <div className="space-y-6">
+      <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1">
+        {[
+          { label: "Create Assignment", action: "assignments", icon: <IconPlus /> },
+          { label: "Create Quiz", action: "quizzes", icon: <IconPlus /> },
+          { label: "Upload Material", action: "materials", icon: <IconUpload /> },
+          { label: "View Grades", action: "grades", icon: <IconGrades /> },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => setActive(item.action)}
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
 
-          {/* Announcements */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <IconAnnouncement /><span>Announcements</span>
-              </h2>
-              <button onClick={() => setActive("announcements")} className="text-xs text-blue-600 font-medium hover:underline">View All</button>
-            </div>
-            <div className="space-y-3">
-              {announcements.map((a, i) => (
-                <div key={i} className={`border-l-4 rounded-r-xl px-4 py-3 ${a.color}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-800">{a.icon} {a.title}</p>
-                      <p className="text-xs text-gray-600 mt-0.5">{a.detail}</p>
-                    </div>
-                    <span className="text-[10px] text-gray-400 shrink-0 mt-0.5">{a.time}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+      <div className="space-y-6">
 
           {/* My Courses */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -1042,7 +1021,7 @@ function DashboardHome({ setActive, userName }: { setActive: (id: string) => voi
                     <IconClock className="w-3 h-3" />{c.upcoming}
                   </p>
                   <button
-                    onClick={() => setActive("courses")}
+                    onClick={() => onOpenCourse(c.code)}
                     className="w-full text-xs font-semibold py-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 transition-colors"
                     style={{ color: c.color }}
                   >
@@ -1114,6 +1093,25 @@ function DashboardHome({ setActive, userName }: { setActive: (id: string) => voi
               </div>
             </div>
           </div>
+          {/* Announcements */}
+          <details className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <summary className="cursor-pointer text-base font-bold text-gray-800">Announcements</summary>
+            <div className="mt-4 space-y-3">
+              {announcements.map((a, i) => (
+                <div key={i} className={`border-l-4 rounded-r-xl px-4 py-3 ${a.color}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-800">{a.icon} {a.title}</p>
+                      <p className="text-xs text-gray-600 mt-0.5">{a.detail}</p>
+                    </div>
+                    <span className="text-[10px] text-gray-400 shrink-0 mt-0.5">{a.time}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button onClick={() => setActive("announcements")} className="mt-3 text-xs text-blue-600 font-medium hover:underline">View All</button>
+          </details>
+
       </div>
     </div>
   );
@@ -1405,8 +1403,8 @@ function MaterialPreviewModal({
 }
 
 // ── My Courses Page ───────────────────────────────────────────────────────────
-function MyCoursesPage({ setActive }: { setActive: (id: string) => void }) {
-  const [selected, setSelected] = useState<string | null>(null);
+function MyCoursesPage({ setActive, initialCourse }: { setActive: (id: string) => void; initialCourse?: string }) {
+  const [selected, setSelected] = useState<string | null>(initialCourse ?? null);
   const [subView, setSubView] = useState<"topics" | "upcoming" | "students" | null>(null);
   const [expandedWeeks, setExpandedWeeks] = useState<number[]>([1, 2]);
   const [selectedMaterial, setSelectedMaterial] = useState<LearningMaterialItem | null>(null);
@@ -2028,181 +2026,228 @@ function MyCoursesPage({ setActive }: { setActive: (id: string) => void }) {
 // ── Students Page ─────────────────────────────────────────────────────────────
 function StudentsPage() {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [viewStudent, setViewStudent] = useState<null | typeof students[0]>(null);
+  const [courses, setCourses] = useState<InstructorRosterCourse[]>([]);
+  const [students, setStudents] = useState<InstructorRosterStudent[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [viewStudent, setViewStudent] = useState<InstructorRosterStudent | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const students = [
-    { name: "Yusuf Rana Magar",   id: "20027782", course: "ICT302", email: "20027782@eduflex.richv.win", grade: "HD", status: "Active",   submitted: 10, total: 10 },
-    { name: "Richard Vitug",       id: "20030988", course: "ICT302", email: "20030988@eduflex.richv.win", grade: "HD", status: "Active",   submitted: 10, total: 10 },
-    { name: "Sadia Binte Mahmud", id: "20035294", course: "ICT302", email: "20035294@eduflex.richv.win", grade: "HD", status: "Active",   submitted: 10, total: 10 },
-  ];
+  useEffect(() => {
+    let isMounted = true;
 
-  const filtered = students.filter((s) => {
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) || s.id.toLowerCase().includes(search.toLowerCase()) || s.course.toLowerCase().includes(search.toLowerCase());
-    const matchFilter = filter === "all" || s.course === filter || s.status === filter;
-    return matchSearch && matchFilter;
+    const loadRoster = async () => {
+      try {
+        const response = await getInstructorRoster();
+        if (!isMounted) return;
+        if (!response.success || !response.courses || !response.students) {
+          setLoadError(response.error || "Unable to load instructor student records. Please try again.");
+          return;
+        }
+        setCourses(response.courses);
+        setStudents(response.students);
+      } catch (error) {
+        console.error("[StudentsPage roster error]:", error);
+        if (isMounted) {
+          setLoadError("Unable to load instructor student records. Please try again.");
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    };
+
+    void loadRoster();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const selectedCourse = courses.find((course) => course.id === selectedCourseId) ?? null;
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const visibleStudents = students.filter((student) => {
+    const matchesCourse = !selectedCourse || student.courses.some((course) => course.id === selectedCourse.id);
+    const matchesSearch =
+      !normalizedSearch ||
+      student.name.toLocaleLowerCase().includes(normalizedSearch) ||
+      student.id.toLocaleLowerCase().includes(normalizedSearch);
+    return matchesCourse && matchesSearch;
   });
-
-  const gradeColor = (g: string) => {
-    if (g.startsWith("A")) return "text-green-700 bg-green-50";
-    if (g.startsWith("B")) return "text-blue-700 bg-blue-50";
-    if (g.startsWith("C")) return "text-amber-700 bg-amber-50";
-    return "text-red-700 bg-red-50";
-  };
 
   if (viewStudent) {
     return (
-      <div className="p-6">
-        <button onClick={() => setViewStudent(null)} className="mb-4 flex items-center gap-1.5 text-sm text-blue-600 hover:underline font-medium">
-          ← Back to Students
+      <div className="p-4 sm:p-6">
+        <button
+          type="button"
+          onClick={() => setViewStudent(null)}
+          className="mb-4 flex items-center gap-1.5 text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline"
+        >
+          <IconChevronLeft /> Back to Students
         </button>
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6 flex items-center gap-5">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center text-white font-bold text-xl shrink-0" style={{ background: "#1a3a9e" }}>
-            {viewStudent.name.split(" ").map((n) => n[0]).join("")}
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">{viewStudent.name}</h2>
-            <p className="text-sm text-gray-500">{viewStudent.id} · {viewStudent.email}</p>
-            <div className="flex items-center gap-3 mt-2">
-              <span className="text-xs px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 font-semibold">{viewStudent.course}</span>
-              <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${viewStudent.status === "At Risk" ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>{viewStudent.status}</span>
+        <section className="max-w-3xl rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] p-5 sm:p-6">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-blue-800 text-white flex items-center justify-center text-sm font-bold shrink-0">
+              {viewStudent.name.split(" ").map((part) => part[0]).join("")}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 truncate">{viewStudent.name}</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{viewStudent.id}</p>
             </div>
           </div>
-          <div className="ml-auto text-right">
-            <p className="text-4xl font-extrabold text-gray-900">{viewStudent.grade}</p>
-            <p className="text-xs text-gray-500 mt-1">Current Grade</p>
-          </div>
-        </div>
-        <div className="grid sm:grid-cols-3 gap-5">
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h3 className="text-sm font-bold text-gray-800 mb-3">Submission Status</h3>
-            <div className="flex items-end gap-2 mb-2">
-              <span className="text-3xl font-extrabold text-gray-900">{viewStudent.submitted}</span>
-              <span className="text-sm text-gray-500 mb-1">/ {viewStudent.total} submitted</span>
+          <dl className="mt-6 grid sm:grid-cols-2 gap-x-8 gap-y-4 border-t border-gray-100 dark:border-gray-800 pt-5">
+            <div>
+              <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Email</dt>
+              <dd className="mt-1 text-sm text-gray-800 dark:text-gray-200 break-all">{viewStudent.email}</dd>
             </div>
-            <ProgressBar pct={(viewStudent.submitted / viewStudent.total) * 100} color="#1a3a9e" />
-          </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h3 className="text-sm font-bold text-gray-800 mb-3">Attendance</h3>
-            <div className="flex items-end gap-2 mb-2">
-              <span className="text-3xl font-extrabold text-gray-900">90%</span>
-              <span className="text-sm text-gray-500 mb-1">attendance rate</span>
+            <div>
+              <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Program</dt>
+              <dd className="mt-1 text-sm text-gray-800 dark:text-gray-200">{viewStudent.program || "Not provided"}</dd>
             </div>
-            <ProgressBar pct={90} color="#0e9f6e" />
-          </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h3 className="text-sm font-bold text-gray-800 mb-3">Participation</h3>
-            <div className="flex items-end gap-2 mb-2">
-              <span className="text-3xl font-extrabold text-gray-900">75%</span>
-              <span className="text-sm text-gray-500 mb-1">class participation</span>
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Enrolled subjects</dt>
+              <dd className="mt-2 flex flex-wrap gap-2">
+                {viewStudent.courses.map((course) => (
+                  <span key={course.id} className="inline-flex items-center gap-1.5 rounded-md bg-gray-100 dark:bg-gray-800 px-2.5 py-1.5 text-xs text-gray-700 dark:text-gray-200">
+                    <span className="font-semibold">{course.code}</span>
+                    <span className="text-gray-500 dark:text-gray-400">{course.name}</span>
+                  </span>
+                ))}
+              </dd>
             </div>
-            <ProgressBar pct={75} color="#7c3aed" />
-          </div>
-        </div>
+          </dl>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
-        <span>Instructor</span><span>/</span><span className="text-gray-600">Students</span>
+        <span>Instructor</span><span>/</span><span className="text-gray-600 dark:text-gray-300">Students</span>
       </div>
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-900">Students</h1>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
-            <input
-              value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search students..."
-              className="pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 w-56"
-            />
-          </div>
-          <select
-            value={filter} onChange={(e) => setFilter(e.target.value)}
-            className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
-          >
-            <option value="all">All Courses</option>
-            <option value="ICT301">ICT301 (Completed)</option>
-            <option value="ICT302">ICT302 (Active)</option>
-            <option value="At Risk">At Risk</option>
-          </select>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Students</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Browse enrolled students by subject.</p>
         </div>
+        <label className="relative w-full sm:max-w-xs">
+          <span className="sr-only">Search students by name or student ID</span>
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name or student ID"
+            className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-sm text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </label>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100">
-                <th className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Student</th>
-                <th className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Course</th>
-                <th className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Submissions</th>
-                <th className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Grade</th>
-                <th className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Status</th>
-                <th className="text-right px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {filtered.map((s, i) => (
-                <tr key={i} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: "#1a3a9e" }}>
-                        {s.name.split(" ").map((n) => n[0]).join("")}
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800">{s.name}</p>
-                        <p className="text-[10px] text-gray-400">{s.id}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">{s.course}</span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-gray-700">{s.submitted}/{s.total}</span>
-                      <div className="w-16">
-                        <ProgressBar pct={(s.submitted / s.total) * 100} color="#1a3a9e" />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${gradeColor(s.grade)}`}>{s.grade}</span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${s.status === "At Risk" ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>
-                      {s.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <button onClick={() => setViewStudent(s)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="View">
-                        <IconEye />
-                      </button>
-                      <button className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors" title="Message">
-                        <IconMessage />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {isLoading ? (
+        <div role="status" className="py-12 text-center text-sm text-gray-500 dark:text-gray-400">Loading student records…</div>
+      ) : loadError ? (
+        <div role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+          {loadError}
         </div>
-        <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between">
-          <p className="text-xs text-gray-500">Showing {filtered.length} of {students.length} students</p>
-          <div className="flex items-center gap-1">
-            {["1", "2", "3"].map((p) => (
-              <button key={p} className={`w-7 h-7 rounded-lg text-xs font-semibold transition-colors ${p === "1" ? "text-white" : "text-gray-500 hover:bg-gray-100"}`} style={p === "1" ? { background: "#1a3a9e" } : {}}>
-                {p}
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 mb-5">
+            <button
+              type="button"
+              onClick={() => setSelectedCourseId(null)}
+              aria-pressed={selectedCourseId === null}
+              className={`min-h-[82px] rounded-xl border p-3.5 text-left transition-colors ${
+                selectedCourseId === null
+                  ? "border-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-500"
+                  : "border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] hover:border-gray-300 dark:hover:border-gray-700"
+              }`}
+            >
+              <span className="block text-xs font-medium text-gray-600 dark:text-gray-300">All Students</span>
+              <span className="mt-1 block text-2xl leading-none font-bold text-gray-900 dark:text-gray-100">{students.length}</span>
+            </button>
+            {courses.map((course) => (
+              <button
+                key={course.id}
+                type="button"
+                onClick={() => setSelectedCourseId(course.id)}
+                aria-label={`Select ${course.code}, ${course.name}, ${course.studentCount} enrolled students`}
+                aria-pressed={selectedCourseId === course.id}
+                className={`min-h-[82px] rounded-xl border p-3.5 text-left transition-colors ${
+                  selectedCourseId === course.id
+                    ? "border-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-500"
+                    : "border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] hover:border-gray-300 dark:hover:border-gray-700"
+                }`}
+              >
+                <span className="block text-xs font-bold text-gray-900 dark:text-gray-100">{course.code}</span>
+                <span className="block mt-0.5 text-xs text-gray-500 dark:text-gray-400 truncate" title={course.name}>{course.name}</span>
+                <span className="block mt-1 text-[11px] text-gray-600 dark:text-gray-300">{course.studentCount} students</span>
               </button>
             ))}
           </div>
-        </div>
-      </div>
+
+          <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100 dark:border-gray-800">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {selectedCourse ? `${selectedCourse.code} students` : "All Students"}
+              </h2>
+              <span className="text-xs text-gray-500 dark:text-gray-400">{visibleStudents.length} students</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-800">
+                    <th scope="col" className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Student</th>
+                    <th scope="col" className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Student ID</th>
+                    <th scope="col" className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Enrolled Subjects</th>
+                    <th scope="col" className="px-4 py-2.5 text-right text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Profile</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {visibleStudents.map((student) => (
+                    <tr key={student.id} className="hover:bg-gray-50 dark:hover:bg-gray-900/40 transition-colors">
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => setViewStudent(student)}
+                          className="student-name text-sm font-semibold text-gray-900 dark:text-gray-100 hover:text-blue-700 dark:hover:text-blue-300 text-left"
+                        >
+                          {student.name}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{student.id}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {student.courses.map((course) => (
+                            <span key={course.id} className="text-xs text-gray-700 dark:text-gray-200">
+                              {course.code}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setViewStudent(student)}
+                          aria-label={`View profile for ${student.name}`}
+                          className="px-2.5 py-1.5 rounded-md text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-gray-800"
+                        >
+                          View profile
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {visibleStudents.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                        {search ? "No students match your search." : "No enrolled students found for this subject."}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }
@@ -2221,11 +2266,9 @@ function toInputDateFormat(dateStr: string): string {
 }
 
 function AssignmentsPage({
-  setActive,
   courses: externalCourses,
   setCourses: externalSetCourses,
 }: {
-  setActive: (id: string) => void;
   courses?: InstructorCourseAssignments[];
   setCourses?: React.Dispatch<React.SetStateAction<InstructorCourseAssignments[]>>;
 }) {
@@ -2233,8 +2276,9 @@ function AssignmentsPage({
   const courses = externalCourses ?? internalCourses;
   const setCourses = externalSetCourses ?? setInternalCourses;
 
-  const [open, setOpen] = useState<string | null>("ICT301");
+  const [selectedCourseCode, setSelectedCourseCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [assignmentFilter, setAssignmentFilter] = useState<"All" | "Needs Grading" | "Grading Complete">("All");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [subDeliverables, setSubDeliverables] = useState<SubDeliverableItem[]>(() => getSharedSubDeliverables());
 
@@ -2246,11 +2290,12 @@ function AssignmentsPage({
   };
 
   const [neonSubmissions, setNeonSubmissions] = useState<InstructorGradingQueueItem[]>([]);
+  const [neonPendingGradingCounts, setNeonPendingGradingCounts] = useState<InstructorPendingGradingCount[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
   const [gradingTarget, setGradingTarget] = useState<InstructorGradingQueueItem | null>(null);
-  const [gradeScore, setGradeScore] = useState("");
-  const [gradeFeedback, setGradeFeedback] = useState("");
+  const [queueGradeScore, setQueueGradeScore] = useState("");
+  const [queueGradeFeedback, setQueueGradeFeedback] = useState("");
   const [releaseImmediately, setReleaseImmediately] = useState(true);
   const [gradingSaving, setGradingSaving] = useState(false);
 
@@ -2260,10 +2305,16 @@ function AssignmentsPage({
       const res = await getInstructorGradingQueueAction();
       if (res.success && res.submissions) {
         setNeonSubmissions(res.submissions);
+        setNeonPendingGradingCounts(res.pendingGradingCounts ?? []);
         setSubmissionsError(null);
       } else if (!res.success) {
+        setNeonPendingGradingCounts([]);
         setSubmissionsError(res.error ?? "Failed to load student submissions.");
       }
+    } catch (error) {
+      console.error("[AssignmentsPage submission reload error]:", error);
+      setNeonPendingGradingCounts([]);
+      setSubmissionsError("Failed to load student submissions.");
     } finally {
       setLoadingSubmissions(false);
     }
@@ -2275,8 +2326,8 @@ function AssignmentsPage({
 
   const openGradeModal = (sub: InstructorGradingQueueItem) => {
     setGradingTarget(sub);
-    setGradeScore(sub.score != null ? String(sub.score) : "");
-    setGradeFeedback(sub.feedback ?? "");
+    setQueueGradeScore(sub.score != null ? String(sub.score) : "");
+    setQueueGradeFeedback(sub.feedback ?? "");
     setReleaseImmediately(true);
   };
 
@@ -2304,7 +2355,7 @@ function AssignmentsPage({
 
   const handleSaveGrade = async () => {
     if (!gradingTarget) return;
-    const numericScore = Number(gradeScore);
+    const numericScore = Number(queueGradeScore);
     if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > gradingTarget.maxScore) {
       setToastMessage(`Enter a valid score between 0 and ${gradingTarget.maxScore}.`);
       setTimeout(() => setToastMessage(null), 3000);
@@ -2319,7 +2370,7 @@ function AssignmentsPage({
         assignmentTitle: gradingTarget.assignmentTitle,
         score: numericScore,
         maxScore: gradingTarget.maxScore,
-        feedback: gradeFeedback.trim() || undefined,
+        feedback: queueGradeFeedback.trim() || undefined,
         releaseImmediately,
       });
       if (res.success) {
@@ -2336,6 +2387,7 @@ function AssignmentsPage({
       setTimeout(() => setToastMessage(null), 3500);
     }
   };
+  const [openAssignmentMenu, setOpenAssignmentMenu] = useState<string | null>(null);
 
   // Detail View State
   const [viewItem, setViewItem] = useState<null | {
@@ -2352,6 +2404,35 @@ function AssignmentsPage({
     weight?: number;
     status?: "Draft" | "Published";
   }>(null);
+  const [assignmentDetails, setAssignmentDetails] = useState<InstructorAssignmentDetails | null>(null);
+  const [isLoadingAssignmentDetails, setIsLoadingAssignmentDetails] = useState(false);
+  const [assignmentDetailsError, setAssignmentDetailsError] = useState<string | null>(null);
+  const [submissionFilter, setSubmissionFilter] = useState<"Submitted" | "Needs Grading" | "Not Submitted">("Needs Grading");
+  const [submissionSearch, setSubmissionSearch] = useState("");
+  const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
+  const [gradeScore, setGradeScore] = useState("");
+  const [gradeFeedback, setGradeFeedback] = useState("");
+  const [gradeError, setGradeError] = useState<string | null>(null);
+  const [gradeSuccess, setGradeSuccess] = useState<string | null>(null);
+  const [isSavingGrade, setIsSavingGrade] = useState(false);
+  const [assignmentDetailsRefresh, setAssignmentDetailsRefresh] = useState(0);
+
+  const openAssignmentDetails = (
+    item: InstructorAssignmentItem,
+    courseCode: string,
+    isAssessment: boolean
+  ) => {
+    setSubmissionFilter("Needs Grading");
+    setSubmissionSearch("");
+    setGradingSubmissionId(null);
+    setGradeError(null);
+    setGradeSuccess(null);
+    setViewItem({
+      ...item,
+      course: courseCode,
+      type: isAssessment ? "Assessment" : "Assignment",
+    });
+  };
 
   // Create Menu Dropdown State
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
@@ -2406,10 +2487,95 @@ function AssignmentsPage({
     courseCode: string;
     isAssessment: boolean;
   }>(null);
+  useEffect(() => {
+    if (!viewItem) return;
+    let isCurrent = true;
+
+    const loadDetails = async () => {
+      setAssignmentDetails(null);
+      setAssignmentDetailsError(null);
+      setIsLoadingAssignmentDetails(true);
+      try {
+        const response = await getInstructorAssignmentDetails({
+          assignmentId: viewItem.id,
+          title: viewItem.title,
+          courseCode: viewItem.course,
+        });
+        if (!isCurrent) return;
+        if (!response.success || !response.assignment) {
+          setAssignmentDetailsError(response.error || "Unable to load assignment submissions.");
+          return;
+        }
+        setAssignmentDetails(response.assignment);
+      } catch (error) {
+        console.error("[AssignmentsPage details error]:", error);
+        if (isCurrent) setAssignmentDetailsError("Unable to load assignment submissions. Please try again.");
+      } finally {
+        if (isCurrent) setIsLoadingAssignmentDetails(false);
+      }
+    };
+
+    void loadDetails();
+    return () => {
+      isCurrent = false;
+    };
+  }, [viewItem, assignmentDetailsRefresh]);
+
+  const getPendingGradingCount = (
+    item: InstructorAssignmentItem,
+    courseCode: string
+  ) => neonPendingGradingCounts.find((pending) =>
+    pending.courseCode === courseCode &&
+    ((item.id && pending.assignmentId === item.id) ||
+      pending.assignmentTitle.toLocaleLowerCase() === item.title.toLocaleLowerCase())
+  )?.count ?? 0;
 
   const courseTotals: Record<string, number> = {
     ICT302: 3,
     ICT301: 3,
+  };
+  const totalAssignmentCount = courses.reduce((total, course) => total + course.assignments.length, 0);
+  const totalAssessmentCount = courses.reduce((total, course) => total + (course.assessments?.length ?? 0), 0);
+  const totalPendingGrading = courses.reduce(
+    (total, course) => total + [...course.assignments, ...(course.assessments || [])]
+      .reduce((courseTotal, item) => courseTotal + getPendingGradingCount(item, course.code), 0),
+    0
+  );
+
+  const handleSaveSubmissionGrade = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!gradingSubmissionId || !assignmentDetails) return;
+    const score = Number(gradeScore);
+    if (!gradeScore.trim() || !Number.isFinite(score) || score < 0 || score > assignmentDetails.maxScore) {
+      setGradeError(`Enter a mark from 0 to ${assignmentDetails.maxScore}.`);
+      return;
+    }
+
+    setIsSavingGrade(true);
+    setGradeError(null);
+    try {
+      const response = await saveInstructorAssignmentGrade({
+        submissionId: gradingSubmissionId,
+        score,
+        feedback: gradeFeedback,
+      });
+      if (!response.success) {
+        setGradeError(response.error || "Unable to save this grade. Please try again.");
+        return;
+      }
+      setGradeSuccess("Grade saved successfully.");
+      setSubmissionFilter("Submitted");
+      setGradingSubmissionId(null);
+      setGradeScore("");
+      setGradeFeedback("");
+      setAssignmentDetailsRefresh((value) => value + 1);
+      void reloadSubmissions();
+    } catch (error) {
+      console.error("[AssignmentsPage grade save error]:", error);
+      setGradeError("Unable to save this grade. Please try again.");
+    } finally {
+      setIsSavingGrade(false);
+    }
   };
 
   // ── Handlers ──
@@ -2461,7 +2627,7 @@ function AssignmentsPage({
       })
     );
 
-    setOpen(createAssignmentCourse);
+    setSelectedCourseCode(createAssignmentCourse);
     setToastMessage(`Assignment "${createAssignmentTitle.trim()}" created successfully for ${createAssignmentCourse}!`);
     setTimeout(() => setToastMessage(null), 4000);
 
@@ -2527,7 +2693,7 @@ function AssignmentsPage({
       })
     );
 
-    setOpen(createAssessmentCourse);
+    setSelectedCourseCode(createAssessmentCourse);
     if (publish) {
       setToastMessage(`Assessment "${createAssessmentTitle.trim()}" published successfully for ${createAssessmentCourse}!`);
     } else {
@@ -2656,161 +2822,332 @@ function AssignmentsPage({
 
   // ── Dedicated View Details View ──
   if (viewItem) {
-    const pending = viewItem.total - viewItem.submissions;
-    const isAssessment = viewItem.type === "Assessment" || !!viewItem.weight;
+    const details = assignmentDetails;
+    const normalizedStudentSearch = submissionSearch.trim().toLocaleLowerCase();
+    const visibleStudents = (details?.students ?? []).filter((student) => {
+      const matchesSearch =
+        !normalizedStudentSearch ||
+        student.name.toLocaleLowerCase().includes(normalizedStudentSearch) ||
+        student.id.toLocaleLowerCase().includes(normalizedStudentSearch);
+      if (!matchesSearch) return false;
+      if (submissionFilter === "Submitted") return student.submission !== null;
+      if (submissionFilter === "Needs Grading") return student.status === "NEEDS_GRADING";
+      return student.status === "NOT_SUBMITTED";
+    });
+    const courseName = details?.courseName || courses.find((course) => course.code === viewItem.course)?.name || viewItem.course;
+    const dueDate = details?.dueDate
+      ? new Date(details.dueDate).toLocaleDateString("en-AU", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "Australia/Sydney",
+        })
+      : viewItem.due;
+    const maxScore = details?.maxScore ?? viewItem.maxScore ?? 100;
 
     return (
-      <div className="p-6">
+      <div className="p-4 sm:p-6 max-w-5xl">
         <button
+          type="button"
           onClick={() => setViewItem(null)}
-          className="mb-4 flex items-center gap-1.5 text-sm text-blue-600 hover:underline font-medium cursor-pointer"
+          className="mb-4 text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline"
         >
           ← Back to Assignments
         </button>
 
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
-          <div className="flex items-start justify-between flex-wrap gap-3">
-            <div>
-              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700">
-                  {viewItem.course}
-                </span>
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${isAssessment ? "bg-purple-100 text-purple-700" : "bg-amber-100 text-amber-700"}`}>
-                  {isAssessment ? "Assessment" : "Assignment"}
-                </span>
-                {viewItem.weight && (
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700">
-                    Weight: {viewItem.weight}%
-                  </span>
-                )}
-                {viewItem.status && (
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${viewItem.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
-                    {viewItem.status}
-                  </span>
-                )}
-              </div>
-              <h2 className="text-xl font-bold text-gray-900">{viewItem.title}</h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Due: {viewItem.due} · Max Score: {viewItem.maxScore ?? 100} pts
-              </p>
-            </div>
-            <button
-              onClick={() => setActive("grades")}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer hover:opacity-95 shadow-xs"
-              style={{ background: "#1a3a9e" }}
-            >
-              Grade Submissions
-            </button>
+        <header className="mb-5">
+          <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+            {details?.courseCode ?? viewItem.course} · {courseName}
+          </p>
+          <h1 className="mt-1 text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">{details?.title ?? viewItem.title}</h1>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
+            <p><span className="font-medium">Due:</span> {dueDate || "Not set"}</p>
+            <p><span className="font-medium">Maximum marks:</span> {maxScore}</p>
           </div>
+        </header>
 
-          <div className="grid grid-cols-3 gap-4 mt-5">
-            <div className="text-center p-3 bg-blue-50 rounded-xl">
-              <p className="text-2xl font-extrabold text-blue-700">{viewItem.submissions}</p>
-              <p className="text-xs text-blue-600 mt-0.5">Submitted</p>
-            </div>
-            <div className="text-center p-3 bg-amber-50 rounded-xl">
-              <p className="text-2xl font-extrabold text-amber-700">{pending}</p>
-              <p className="text-xs text-amber-600 mt-0.5">Pending</p>
-            </div>
-            <div className="text-center p-3 bg-gray-50 rounded-xl">
-              <p className="text-2xl font-extrabold text-gray-700">{viewItem.total}</p>
-              <p className="text-xs text-gray-500 mt-0.5">Total Students</p>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <div className="flex justify-between text-xs text-gray-500 mb-1">
-              <span>Submission rate</span>
-              <span>{Math.round((viewItem.submissions / viewItem.total) * 100)}%</span>
-            </div>
-            <ProgressBar pct={(viewItem.submissions / viewItem.total) * 100} color="#1a3a9e" />
-          </div>
-        </div>
-
-        {viewItem.description && (
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
-            <h3 className="text-sm font-bold text-gray-800 mb-2">Instructions &amp; Criteria</h3>
-            <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">{viewItem.description}</p>
-          </div>
+        {gradeSuccess && (
+          <p role="status" className="mb-4 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
+            {gradeSuccess}
+          </p>
         )}
 
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="text-sm font-bold text-gray-800 mb-4">Student Submissions</h3>
-          <div className="space-y-3">
-            {(() => {
-              const itemSubs = neonSubmissions.filter(
-                (s) =>
-                  s.courseCode === viewItem.course &&
-                  (s.assignmentTitle === viewItem.title ||
-                    s.assignmentTitle.toLowerCase().includes(viewItem.title.toLowerCase()) ||
-                    viewItem.title.toLowerCase().includes("assessment 1"))
-              );
-              if (loadingSubmissions) {
-                return <p className="text-xs text-gray-400">Loading submissions...</p>;
-              }
-              if (itemSubs.length === 0) {
-                return <p className="text-xs text-gray-400">No student submissions yet for this item.</p>;
-              }
-              return itemSubs.map((sub) => {
-                const isGraded = sub.score !== null;
-                return (
-                  <div key={sub.id} className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0 gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
-                        style={{ background: "#1a3a9e" }}
-                      >
-                        {getInitials(sub.studentName)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-gray-800">{sub.studentName}</p>
-                        <p className="text-[11px] text-gray-500 truncate">
-                          File: <span className="font-medium text-gray-700">{sub.fileName}</span> · Receipt:{" "}
-                          <span className="font-mono">{sub.receiptNumber}</span> ·{" "}
-                          {new Date(sub.submittedAt).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      {isGraded ? (
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-green-50 text-green-700 border border-green-200">
-                          {sub.score}/{sub.maxScore}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                          Needs Grading
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openGradeModal(sub)}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white transition-colors cursor-pointer"
-                        style={{ background: isGraded ? "#374151" : "#1a3a9e" }}
-                      >
-                        {isGraded ? "Update Grade" : "Grade Now"}
-                      </button>
-                    </div>
+        {isLoadingAssignmentDetails && (
+          <p role="status" className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">Loading student submissions…</p>
+        )}
+        {assignmentDetailsError && (
+          <p role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+            {assignmentDetailsError}
+          </p>
+        )}
+
+        {details && (
+          <>
+            <details className="mb-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827]">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100">
+                Instructions and criteria
+              </summary>
+              <div className="space-y-4 border-t border-gray-100 dark:border-gray-800 px-4 py-4">
+                {(details.description || details.instructions.overview) && (
+                  <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+                    {details.description || details.instructions.overview}
+                  </p>
+                )}
+                {details.instructions.tasks.length > 0 && (
+                  <div>
+                    <h2 className="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-200">What students need to do</h2>
+                    <ul className="space-y-2">
+                      {details.instructions.tasks.map((task) => (
+                        <li key={task.title} className="text-sm text-gray-600 dark:text-gray-300">
+                          <span className="font-medium text-gray-800 dark:text-gray-100">{task.title}</span>
+                          <p className="mt-0.5 leading-relaxed">{task.description}</p>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                );
-              });
-            })()}
-          </div>
-        </div>
+                )}
+                {details.instructions.criteria.length > 0 && (
+                  <div>
+                    <h2 className="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-200">Marking criteria</h2>
+                    <ul className="space-y-2">
+                      {details.instructions.criteria.map((criterion) => (
+                        <li key={criterion.title} className="flex flex-col gap-0.5 text-sm sm:flex-row sm:items-start sm:justify-between">
+                          <span className="font-medium text-gray-800 dark:text-gray-100">{criterion.title}</span>
+                          <span className="text-gray-600 dark:text-gray-300">{criterion.points} marks · {criterion.description}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {!details.description && !details.instructions.overview &&
+                  details.instructions.tasks.length === 0 && details.instructions.criteria.length === 0 && (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No instructions or criteria were provided.</p>
+                  )}
+              </div>
+            </details>
+
+            <section aria-labelledby="student-work-heading">
+              <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 id="student-work-heading" className="text-base font-bold text-gray-900 dark:text-gray-100">Student work</h2>
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Review submissions and grade work that needs marking.</p>
+                </div>
+                <label className="w-full sm:max-w-xs">
+                  <span className="sr-only">Search students by name or student ID</span>
+                  <input
+                    type="search"
+                    value={submissionSearch}
+                    onChange={(event) => setSubmissionSearch(event.target.value)}
+                    placeholder="Search students"
+                    className="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] px-3 py-2 text-sm text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </label>
+              </div>
+
+              <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="Submission filters">
+                {([
+                  { label: "Submitted", count: details.counts.submitted },
+                  { label: "Needs Grading", count: details.counts.needsGrading },
+                  { label: "Not Submitted", count: details.counts.notSubmitted },
+                ] as const).map(({ label, count }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setSubmissionFilter(label)}
+                    aria-pressed={submissionFilter === label}
+                    className={`min-h-[64px] rounded-lg border px-2.5 py-2 text-left transition-colors sm:px-3 ${
+                      submissionFilter === label
+                        ? label === "Needs Grading"
+                          ? "border-amber-500 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/30"
+                          : "border-blue-600 bg-blue-50 dark:border-blue-500 dark:bg-blue-950/30"
+                        : "border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-800 dark:bg-[#111827] dark:hover:bg-gray-900"
+                    }`}
+                  >
+                    <span className="block text-lg font-bold leading-tight text-gray-900 dark:text-gray-100">{count}</span>
+                    <span className="mt-0.5 block truncate text-[11px] font-medium text-gray-600 dark:text-gray-300 sm:text-xs">{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <ul aria-label="Student submissions" className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-[#111827]">
+                {visibleStudents.map((student) => {
+                  const submission = student.submission;
+                  const needsGrading = student.status === "NEEDS_GRADING";
+                  const isGraded = student.status === "GRADED";
+                  return (
+                    <li key={`${student.id}:${submission?.id ?? "missing"}`} className="px-3 py-3 sm:px-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{student.name}</h3>
+                            <span className="text-xs text-gray-500 dark:text-gray-400">ID: {student.id}</span>
+                            {needsGrading ? (
+                              <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Needs grading</span>
+                            ) : isGraded ? (
+                              <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Graded</span>
+                            ) : (
+                              <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">Not submitted</span>
+                            )}
+                          </div>
+                          {submission ? (
+                            <div className="mt-1.5 space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                              <p>
+                                {submission.storageUrl ? (
+                                  <a
+                                    href={submission.storageUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200"
+                                  >
+                                    Open {submission.fileName}
+                                  </a>
+                                ) : (
+                                  <span className="font-medium">
+                                    {submission.fileName}
+                                    <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">
+                                      (work preview unavailable)
+                                    </span>
+                                  </span>
+                                )}
+                                <span className="ml-1.5 text-gray-500 dark:text-gray-400">({submission.fileSize})</span>
+                              </p>
+                              <p>Submitted {new Date(submission.submittedAt).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}</p>
+                              {submission.comments && <p>Student note: {submission.comments}</p>}
+                              {isGraded && (
+                                <p className="font-medium text-gray-700 dark:text-gray-200">
+                                  Mark: {submission.score ?? 0} / {submission.maxScore}
+                                  {submission.gradeLabel ? ` · ${submission.gradeLabel}` : ""}
+                                </p>
+                              )}
+                              {isGraded && submission.feedback && <p>Feedback: {submission.feedback}</p>}
+                            </div>
+                          ) : (
+                            <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">No work has been submitted.</p>
+                          )}
+                        </div>
+                        {needsGrading && submission && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGradingSubmissionId(submission.id);
+                              setGradeScore(submission.score?.toString() ?? "");
+                              setGradeFeedback(submission.feedback ?? "");
+                              setGradeError(null);
+                            }}
+                            className="shrink-0 rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:bg-blue-600 dark:hover:bg-blue-500"
+                          >
+                            Grade
+                          </button>
+                        )}
+                      </div>
+                      {gradingSubmissionId === submission?.id && submission && (
+                        <form onSubmit={handleSaveSubmissionGrade} className="mt-3 rounded-lg bg-gray-50 p-3 dark:bg-gray-900/60">
+                          <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+                            <label className="text-xs font-medium text-gray-700 dark:text-gray-200">
+                              Mark (0–{maxScore})
+                              <input
+                                type="number"
+                                min="0"
+                                max={maxScore}
+                                step="any"
+                                required
+                                value={gradeScore}
+                                onChange={(event) => setGradeScore(event.target.value)}
+                                className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                              />
+                            </label>
+                            <label className="text-xs font-medium text-gray-700 dark:text-gray-200">
+                              Feedback <span className="font-normal text-gray-500">(optional)</span>
+                              <textarea
+                                rows={2}
+                                maxLength={5000}
+                                value={gradeFeedback}
+                                onChange={(event) => setGradeFeedback(event.target.value)}
+                                className="mt-1 block w-full resize-y rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                              />
+                            </label>
+                          </div>
+                          {gradeError && <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{gradeError}</p>}
+                          <div className="mt-3 flex justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={isSavingGrade}
+                              onClick={() => {
+                                setGradingSubmissionId(null);
+                                setGradeError(null);
+                              }}
+                              className="rounded-md px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={isSavingGrade}
+                              className="rounded-md bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                            >
+                              {isSavingGrade ? "Saving…" : "Save grade"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
+                {visibleStudents.length === 0 && (
+                  <li role="status" className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                    {submissionSearch.trim()
+                      ? "No students match your search."
+                      : submissionFilter === "Needs Grading"
+                        ? "No submissions need grading. Choose Submitted to review completed work."
+                        : submissionFilter === "Not Submitted"
+                          ? "All enrolled students have submitted their work."
+                          : "No submissions match your search."}
+                  </li>
+                )}
+              </ul>
+            </section>
+          </>
+        )}
       </div>
     );
   }
 
+  const getFilteredCourseItems = (course: InstructorCourseAssignments) => {
+    const query = searchQuery.toLowerCase().trim();
+    return [
+      ...course.assignments.map((item) => ({ item, isAssessment: false })),
+      ...(course.assessments || []).map((item) => ({ item, isAssessment: true })),
+    ]
+      .filter(({ item }) => {
+        const pendingCount = getPendingGradingCount(item, course.code);
+        const matchesFilter =
+          assignmentFilter === "All" ||
+          (assignmentFilter === "Needs Grading" && pendingCount > 0) ||
+          (assignmentFilter === "Grading Complete" && pendingCount === 0);
+        if (!matchesFilter) return false;
+        if (!query) return true;
+        return item.title.toLowerCase().includes(query) || (item.description && item.description.toLowerCase().includes(query));
+      })
+      .sort((a, b) =>
+        getPendingGradingCount(b.item, course.code) - getPendingGradingCount(a.item, course.code)
+      );
+  };
+  const displayCourses = selectedCourseCode
+    ? courses.filter((course) => course.code === selectedCourseCode)
+    : courses;
+  const hasFilteredItems = displayCourses.some((course) => getFilteredCourseItems(course).length > 0);
+
   // ── Main Assignments & Assessments Page ──
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
-        <span>Instructor</span><span>/</span><span className="text-gray-600">Assignments</span>
+        <span>Instructor</span><span>/</span><span className="text-gray-600 dark:text-gray-300">Assignments</span>
       </div>
 
       {/* Page Heading & Actions */}
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-900">Assignments</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Assignments</h1>
 
         <div className="flex items-center gap-3">
           {/* Search */}
@@ -2822,8 +3159,8 @@ function AssignmentsPage({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search assignments & assessments..."
-              className="pl-9 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 w-64"
+              placeholder="Search assignments"
+              className="pl-9 pr-8 py-2.5 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-700 rounded-lg text-sm text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-300 w-full sm:w-64"
             />
             {searchQuery && (
               <button
@@ -2885,321 +3222,248 @@ function AssignmentsPage({
         </div>
       </div>
 
-      {/* Course Sections Accordions */}
-      <div className="space-y-4">
-        {courses.map((c) => {
-          const q = searchQuery.toLowerCase().trim();
-          const courseAssignments = c.assignments.filter((a) => {
-            if (!q) return true;
-            return a.title.toLowerCase().includes(q) || (a.description && a.description.toLowerCase().includes(q));
-          });
-          const courseAssessments = (c.assessments || []).filter((ass) => {
-            if (!q) return true;
-            return ass.title.toLowerCase().includes(q) || (ass.description && ass.description.toLowerCase().includes(q));
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 mb-5">
+        <button
+          type="button"
+          onClick={() => setSelectedCourseCode(null)}
+          aria-pressed={selectedCourseCode === null}
+          aria-label={`Select All Assignments, ${totalAssignmentCount + totalAssessmentCount} items`}
+          className={`min-h-[96px] rounded-xl border p-3.5 text-left transition-colors ${
+            selectedCourseCode === null
+              ? "border-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-500"
+              : "border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] hover:border-gray-300 dark:hover:border-gray-700"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-gray-900 dark:text-gray-100">All Assignments</span>
+            <span className="text-xl leading-none font-bold text-gray-900 dark:text-gray-100">{totalAssignmentCount + totalAssessmentCount}</span>
+          </div>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {totalAssignmentCount} assignments · {totalAssessmentCount} assessments
+          </p>
+          {totalPendingGrading > 0 && (
+            <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">{totalPendingGrading} pending grading</p>
+          )}
+        </button>
+        {courses.map((course) => {
+          const assignmentCount = course.assignments.length;
+          const assessmentCount = course.assessments?.length ?? 0;
+          const courseItems = [...course.assignments, ...(course.assessments || [])];
+          const pendingCount = courseItems.reduce(
+            (total, item) => total + getPendingGradingCount(item, course.code),
+            0
+          );
+          return (
+            <button
+              key={course.code}
+              type="button"
+              onClick={() => setSelectedCourseCode(course.code)}
+              aria-pressed={selectedCourseCode === course.code}
+              aria-label={`Select ${course.code}, ${course.name}, ${assignmentCount} assignments and ${assessmentCount} assessments`}
+              className={`min-h-[96px] rounded-xl border border-t-4 p-3.5 text-left transition-colors ${
+                selectedCourseCode === course.code
+                  ? "border-blue-700 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-500"
+                  : "border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] hover:border-gray-300 dark:hover:border-gray-700"
+              }`}
+              style={{ borderTopColor: course.color }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: course.color }} aria-hidden="true" />
+                  {course.code}
+                </span>
+                <span className="text-xl leading-none font-bold text-gray-900 dark:text-gray-100">{assignmentCount + assessmentCount}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400 truncate" title={course.name}>{course.name}</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {assignmentCount} assignments · {assessmentCount} assessments
+              </p>
+              {pendingCount > 0 && (
+                <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">{pendingCount} pending grading</p>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-1 mb-4 overflow-x-auto pb-1" role="group" aria-label="Assignment grading filters">
+        {(["All", "Needs Grading", "Grading Complete"] as const).map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            onClick={() => setAssignmentFilter(filter)}
+            aria-pressed={assignmentFilter === filter}
+            className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              assignmentFilter === filter
+                ? "bg-blue-700 text-white"
+                : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+            }`}
+          >
+            {filter}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className="space-y-5"
+        onClick={() => openAssignmentMenu && setOpenAssignmentMenu(null)}
+      >
+        {displayCourses.map((course) => {
+          const sorted = getFilteredCourseItems(course);
+          if (sorted.length === 0) return null;
+
+          const weekGroups = new Map<number, typeof sorted>();
+          const generalItems: typeof sorted = [];
+          sorted.forEach((entry) => {
+            const match = entry.item.title.match(/\bWeek\s*(\d+)\b/i);
+            if (match) {
+              const week = Number.parseInt(match[1], 10);
+              weekGroups.set(week, [...(weekGroups.get(week) || []), entry]);
+            } else {
+              generalItems.push(entry);
+            }
           });
 
-          const totalAssignmentsCount = c.assignments.length;
-          const totalAssessmentsCount = (c.assessments || []).length;
-          const totalPendingCount =
-            c.assignments.filter((a) => !a.graded).length +
-            (c.assessments || []).filter((a) => !a.graded && a.status !== "Draft").length;
+          const renderItem = ({ item, isAssessment }: typeof sorted[number]) => {
+            const detailsKey = `${course.code}:${item.id || item.title}`;
+            const menuOpen = openAssignmentMenu === detailsKey;
+            const pending = getPendingGradingCount(item, course.code);
+            return (
+              <div key={detailsKey} className="relative border-t border-gray-100 dark:border-gray-800 first:border-t-0">
+                <div className="flex items-start gap-3 px-3 sm:px-4 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openAssignmentDetails(item, course.code, isAssessment)}
+                        className="min-w-0 truncate text-left text-sm font-semibold text-gray-900 dark:text-gray-100 hover:text-blue-700 dark:hover:text-blue-300"
+                      >
+                        {item.title}
+                      </button>
+                      {selectedCourseCode === null && (
+                        <span className="shrink-0 text-[10px] text-gray-500 dark:text-gray-400">{course.code}</span>
+                      )}
+                      {isAssessment && (
+                        <span className="shrink-0 rounded bg-violet-50 dark:bg-violet-950/40 px-1.5 py-0.5 text-[10px] text-violet-700 dark:text-violet-300">
+                          Assessment
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-gray-500 dark:text-gray-400">
+                      <span>Due {item.due}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{item.submissions}/{item.total} submitted</span>
+                      {pending > 0 ? (
+                        <span className="font-semibold text-amber-700 dark:text-amber-300">{pending} pending grading</span>
+                      ) : (
+                        <span className="text-emerald-700 dark:text-emerald-300">Grading complete</span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpenAssignmentMenu(menuOpen ? null : detailsKey);
+                    }}
+                    aria-label={`More actions for ${item.title}`}
+                    aria-expanded={menuOpen}
+                    className="shrink-0 rounded-lg p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  >
+                    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
+                      <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
+                    </svg>
+                  </button>
+                  {menuOpen && (
+                    <div
+                      role="menu"
+                      onClick={(event) => event.stopPropagation()}
+                      className="absolute right-3 top-12 z-20 w-40 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] py-1"
+                    >
+                      <button
+                        role="menuitem"
+                        type="button"
+                        onClick={() => {
+                          setOpenAssignmentMenu(null);
+                          openAssignmentDetails(item, course.code, isAssessment);
+                        }}
+                        className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                      >
+                        View details
+                      </button>
+                      <button
+                        role="menuitem"
+                        type="button"
+                        onClick={() => {
+                          setOpenAssignmentMenu(null);
+                          openEditModal(item, course.code, isAssessment);
+                        }}
+                        className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        role="menuitem"
+                        type="button"
+                        onClick={() => {
+                          setOpenAssignmentMenu(null);
+                          setDeleteTarget({ item, courseCode: course.code, isAssessment });
+                        }}
+                        className="w-full px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          };
 
           return (
-            <div key={c.code} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-              <button
-                type="button"
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 transition-colors cursor-pointer text-left"
-                onClick={() => setOpen(open === c.code ? null : c.code)}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
-                  <div>
-                    <p className="text-sm font-bold text-gray-800">{c.code} – {c.name}</p>
-                    <p className="text-xs text-gray-500">
-                      {totalAssignmentsCount} assignments · {totalAssessmentsCount} assessments · {totalPendingCount} pending grading
-                    </p>
-                  </div>
+            <section key={course.code} className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827]">
+              <div className="flex items-center justify-between gap-3 border-b border-gray-100 dark:border-gray-800 px-4 py-3">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                    {course.code}{selectedCourseCode === null ? ` — ${course.name}` : ""}
+                  </h2>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {sorted.length} {sorted.length === 1 ? "item" : "items"}
+                  </p>
                 </div>
-                <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${open === c.code ? "rotate-180" : ""}`} />
-              </button>
-
-              {open === c.code && (
-                <div className="border-t border-gray-100">
-                  {/* ── STUDENT SUBMISSIONS (MOODLE-STYLE GRADING TABLE) ── */}
-                  {(() => {
-                    const hiddenLegacyReceipts = new Set(["#EDF-2026-4439", "#EDF-2026-3021-2003988"]);
-                    const courseSubmissions = neonSubmissions.filter(
-                      (s) =>
-                        s.courseCode === c.code &&
-                        !hiddenLegacyReceipts.has(s.receiptNumber) &&
-                        (!q ||
-                          s.studentName.toLowerCase().includes(q) ||
-                          s.assignmentTitle.toLowerCase().includes(q) ||
-                          s.fileName.toLowerCase().includes(q))
-                    );
-                    return (
-                      <div>
-                        <div className="px-5 py-2.5 bg-blue-50/60 border-b border-blue-100 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider text-[#1a3a9e]">
-                              Student Submissions
-                            </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#1a3a9e]">
-                              {courseSubmissions.length}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-gray-500">
-                            Submitted files &amp; Moodle-style grading
-                          </span>
-                        </div>
-
-                        {submissionsError ? (
-                          <div className="px-5 py-3 bg-red-50 border-b border-red-100 text-xs text-red-700">
-                            {submissionsError}
-                          </div>
-                        ) : loadingSubmissions ? (
-                          <div className="px-5 py-4 text-xs text-gray-400">Loading student submissions...</div>
-                        ) : courseSubmissions.length === 0 ? (
-                          <div className="px-5 py-4 text-center text-xs text-gray-400">
-                            {q
-                              ? "No student submissions match your search."
-                              : "No student submissions yet for this course."}
-                          </div>
-                        ) : (
-                          <div className="overflow-x-auto border-b border-gray-100">
-                            <table className="w-full table-fixed text-left border-collapse">
-                              <thead>
-                                <tr className="bg-gray-50/80 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-                                  <th className="py-2.5 px-3 w-[20%]">Student</th>
-                                  <th className="py-2.5 px-3 w-[21%]">Assessment</th>
-                                  <th className="py-2.5 px-3 w-[25%]">Submitted File</th>
-                                  <th className="py-2.5 px-3 w-[12%]">Submitted</th>
-                                  <th className="py-2.5 px-3 w-[11%]">Status</th>
-                                  <th className="py-2.5 px-3 w-[11%] text-right">Action</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-gray-100 text-xs">
-                                {courseSubmissions.map((sub) => {
-                                  const isGraded = sub.score !== null;
-                                  return (
-                                    <tr key={sub.id} className="hover:bg-blue-50/20 transition-colors">
-                                      <td className="py-3 px-3 min-w-0">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <div
-                                            className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0"
-                                            style={{ background: "#1a3a9e" }}
-                                          >
-                                            {getInitials(sub.studentName)}
-                                          </div>
-                                          <div className="min-w-0 flex-1">
-                                            <p className="font-semibold text-gray-900 truncate">{sub.studentName}</p>
-                                            <p className="text-[11px] text-gray-400 truncate">{sub.studentEmail}</p>
-                                          </div>
-                                        </div>
-                                      </td>
-                                      <td className="py-3 px-3 min-w-0">
-                                        <p className="font-medium text-gray-800 line-clamp-2">{sub.assignmentTitle}</p>
-                                        <p className="text-[11px] text-gray-400 font-mono truncate">{sub.receiptNumber}</p>
-                                      </td>
-                                      <td className="py-3 px-3 min-w-0">
-                                        <button
-                                          type="button"
-                                          onClick={() => openGradeModal(sub)}
-                                          className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1a3a9e] font-medium transition-colors cursor-pointer"
-                                          title={`${sub.fileName} — View submitted file & grade`}
-                                        >
-                                          <IconFile className="w-3.5 h-3.5 text-[#1a3a9e] shrink-0" />
-                                          <span className="truncate">{sub.fileName}</span>
-                                          {sub.fileSizeLabel && (
-                                            <span className="text-[10px] text-gray-500 shrink-0">({sub.fileSizeLabel})</span>
-                                          )}
-                                        </button>
-                                      </td>
-                                      <td className="py-3 px-3 text-[11px] text-gray-500">
-                                        {new Date(sub.submittedAt).toLocaleDateString()}
-                                      </td>
-                                      <td className="py-3 px-3">
-                                        {isGraded ? (
-                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[11px] font-semibold border border-green-200 whitespace-nowrap">
-                                            {sub.score}/{sub.maxScore}
-                                            {sub.gradeLabel ? ` (${sub.gradeLabel})` : ""}
-                                          </span>
-                                        ) : (
-                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold border border-amber-200 whitespace-nowrap">
-                                            Pending
-                                          </span>
-                                        )}
-                                      </td>
-                                      <td className="py-3 px-3 text-right">
-                                        <div className="inline-flex items-center justify-end gap-1">
-                                          <button
-                                            type="button"
-                                            onClick={() => openGradeModal(sub)}
-                                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
-                                            style={{ background: isGraded ? "#374151" : "#1a3a9e" }}
-                                          >
-                                            {isGraded ? "Update" : "Grade"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => void handleDeleteSubmission(sub)}
-                                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                                            title="Remove submission"
-                                          >
-                                            <IconTrash className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* ── ASSIGNMENTS SECTION (only shown when non-empty) ── */}
-                  {courseAssignments.length > 0 && (
-                    <>
-                      <div className="px-5 py-2.5 bg-gray-50/75 border-b border-gray-100 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-gray-600">Assignments</span>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700">
-                            {courseAssignments.length}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-gray-400">Regular coursework &amp; lab exercises</span>
-                      </div>
-                      <div className="divide-y divide-gray-50">
-                        {courseAssignments.map((a, i) => (
-                        <div key={a.id || i} className="flex items-center justify-between px-5 py-3.5 hover:bg-gray-50/60 transition-colors gap-3 flex-wrap sm:flex-nowrap">
-                          <div className="flex items-center gap-3">
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${a.graded ? "bg-green-50 text-green-600" : "bg-amber-50 text-amber-500"}`}>
-                              {a.graded ? <IconCheck /> : <IconClock />}
-                            </div>
-                            <div>
-                              <p className="text-sm font-semibold text-gray-800">{a.title}</p>
-                              <p className="text-xs text-gray-500">
-                                Due: {a.due} · {a.submissions}/{a.total} submitted · Max: {a.maxScore ?? 100} pts
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {!a.graded && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                                {a.submissions > 0 ? `${a.submissions} to grade` : "Pending"}
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setViewItem({ ...a, course: c.code, isAssessment: false } as any)}
-                              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors cursor-pointer"
-                            >
-                              View Details
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(a, c.code, false)}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                              title="Edit Assignment"
-                            >
-                              <IconEdit className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ item: a, courseCode: c.code, isAssessment: false })}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="Delete Assignment"
-                            >
-                              <IconTrash className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+              </div>
+              {weekGroups.size === 0 ? (
+                <div>{sorted.map(renderItem)}</div>
+              ) : (
+                <div className="px-3 sm:px-4">
+                  {Array.from(weekGroups.keys()).sort((a, b) => a - b).map((week) => (
+                    <div key={`${course.code}:week:${week}`} className="py-2">
+                      <h3 className="px-1 pb-1 text-xs font-semibold text-gray-500 dark:text-gray-400">Week {week}</h3>
+                      {weekGroups.get(week)?.map(renderItem)}
                     </div>
-                    </>
-                  )}
-
-                  {/* ── ASSESSMENTS SECTION ── */}
-                  <div className="px-5 py-2.5 bg-purple-50/70 border-t border-b border-purple-100 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-purple-900">Assessments</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
-                        {courseAssessments.length}
-                      </span>
-                      <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                        Weighted
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-purple-700 font-medium">Major coursework, milestones &amp; summative tasks</span>
-                  </div>
-
-                  {courseAssessments.length === 0 ? (
-                    <div className="px-5 py-4 text-center text-xs text-gray-400">
-                      {q ? "No assessments match your search." : "No assessments published yet for this course. Use + Create → Assessment to add one."}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-gray-50">
-                      {courseAssessments.map((ass, i) => (
-                        <div key={ass.id || i} className="flex items-center justify-between px-5 py-3.5 hover:bg-purple-50/30 transition-colors gap-3 flex-wrap sm:flex-nowrap">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-purple-50 text-purple-600">
-                              <IconAssignment />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="text-sm font-semibold text-gray-800">{ass.title}</p>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                                  Weight: {ass.weight ?? 0}%
-                                </span>
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  ass.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
-                                }`}>
-                                  {ass.status ?? "Published"}
-                                </span>
-                              </div>
-                              <p className="text-xs text-gray-500 mt-0.5">
-                                Due: {ass.due} · {ass.submissions}/{ass.total} submitted · Max: {ass.maxScore ?? 100} pts
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setViewItem({ ...ass, course: c.code, isAssessment: true } as any)}
-                              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors cursor-pointer"
-                            >
-                              View Details
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(ass, c.code, true)}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                              title="Edit Assessment"
-                            >
-                              <IconEdit className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ item: ass, courseCode: c.code, isAssessment: true })}
-                              className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="Delete Assessment"
-                            >
-                              <IconTrash className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                  ))}
+                  {generalItems.length > 0 && (
+                    <div className="py-2">
+                      <h3 className="px-1 pb-1 text-xs font-semibold text-gray-500 dark:text-gray-400">General</h3>
+                      {generalItems.map(renderItem)}
                     </div>
                   )}
                 </div>
               )}
-            </div>
+            </section>
           );
         })}
+        {!hasFilteredItems && (
+          <p className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111827] px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+            {searchQuery.trim()
+              ? "No assignments or assessments match your search."
+              : assignmentFilter === "Needs Grading"
+                ? "No assignments or assessments need grading."
+                : assignmentFilter === "Grading Complete"
+                  ? "No graded assignments or assessments found."
+                  : "No assignments or assessments found."}
+          </p>
+        )}
       </div>
 
       {/* ── Moodle-Style Split-Screen File Viewer & Grading Modal ── */}
@@ -3213,7 +3477,7 @@ function AssignmentsPage({
           lowerName.endsWith(".png") ||
           lowerName.endsWith(".jpg") ||
           lowerName.endsWith(".jpeg");
-        const liveBand = getLiveGradeBand(gradeScore, gradingTarget.maxScore);
+        const liveBand = getLiveGradeBand(queueGradeScore, gradingTarget.maxScore);
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -3330,8 +3594,8 @@ function AssignmentsPage({
                         min={0}
                         max={gradingTarget.maxScore}
                         step="0.5"
-                        value={gradeScore}
-                        onChange={(e) => setGradeScore(e.target.value)}
+                        value={queueGradeScore}
+                        onChange={(e) => setQueueGradeScore(e.target.value)}
                         placeholder={`0 - ${gradingTarget.maxScore}`}
                         className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-[#1a3a9e]"
                       />
@@ -3346,8 +3610,8 @@ function AssignmentsPage({
                       </label>
                       <textarea
                         rows={6}
-                        value={gradeFeedback}
-                        onChange={(e) => setGradeFeedback(e.target.value)}
+                        value={queueGradeFeedback}
+                        onChange={(e) => setQueueGradeFeedback(e.target.value)}
                         placeholder="Enter rubric feedback and comments for the student..."
                         className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-[#1a3a9e]"
                       />
@@ -3998,6 +4262,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
     setToastMessage(`${title} ${currentlyLocked ? "unlocked" : "locked"} for student submissions.`);
     setTimeout(() => setToastMessage(null), 3000);
   };
+  const [openCourses, setOpenCourses] = useState<Set<string>>(new Set(["ICT301"]));
 
   // Form states
   const [formTitle, setFormTitle] = useState("");
@@ -4026,6 +4291,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
       avgScore: formStatus === "Completed" ? 85 : null,
     };
     setQuizzes((prev) => [newQ, ...prev]);
+    setOpenCourses((prev) => new Set(prev).add(newQ.course));
     setIsCreateOpen(false);
     setFormTitle("");
     setToastMessage(`Quiz "${newQ.title}" created successfully!`);
@@ -4043,6 +4309,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
       status: formStatus,
     };
     setQuizzes((prev) => prev.map((q) => (q.id === viewQuiz.id ? updated : q)));
+    setOpenCourses((prev) => new Set(prev).add(updated.course));
     setViewQuiz(updated);
     setIsEditOpen(false);
     setToastMessage(`Quiz "${updated.title}" updated successfully!`);
@@ -4184,7 +4451,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
         <span>Instructor</span><span>/</span><span className="text-gray-600">Quizzes</span>
       </div>
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-900">Quizzes &amp; Assessments</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Quizzes</h1>
         <button
           onClick={() => {
             setFormTitle("");
@@ -4208,37 +4475,73 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
         </div>
       )}
 
-      {(["Active", "Upcoming", "Completed"] as const).map((section) => {
-        const items = quizzes.filter((q) => q.status === section);
-        if (!items.length) return null;
-        return (
-          <div key={section} className="mb-6">
-            <h2 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full inline-block ${section === "Active" ? "bg-blue-500" : section === "Upcoming" ? "bg-gray-400" : "bg-green-500"}`} />
-              {section}
-            </h2>
-            <div className="grid grid-cols-2 gap-5">
-              {items.map((q, i) => (
-                <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-md transition-shadow">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">{q.course}</span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusColor(q.status)}`}>{q.status}</span>
-                  </div>
-                  <h3 className="text-sm font-bold text-gray-800 mb-1">{q.title}</h3>
-                  <p className="text-xs text-gray-500 mb-2">{q.date}</p>
-                  <div className="flex items-center justify-between text-xs mb-3">
-                    <span className="text-gray-500">{q.submissions}/{q.total} submitted</span>
-                    {q.avgScore && <span className="font-bold text-green-700">Avg: {q.avgScore}%</span>}
-                  </div>
-                  <button onClick={() => setViewQuiz(q)} className="w-full text-xs font-semibold py-1.5 rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors cursor-pointer">
-                    View Details
-                  </button>
+      <div className="space-y-3">
+        {[
+          { code: "ICT301", name: "Information Technology Project 1" },
+          { code: "ICT272", name: "Web Design and Development" },
+          { code: "ICT126", name: "Artificial Intelligence" },
+        ].map((course) => {
+          const courseQuizzes = quizzes.filter((q) => q.course === course.code);
+          const isOpen = openCourses.has(course.code);
+          return (
+            <section key={course.code} className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-[#111827] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenCourses((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(course.code)) next.delete(course.code);
+                    else next.add(course.code);
+                    return next;
+                  });
+                }}
+                aria-expanded={isOpen}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-900 dark:text-gray-100">{course.code}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{course.name}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{courseQuizzes.length} quizzes</span>
+                  <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="border-t border-gray-200 dark:border-gray-800">
+                  {courseQuizzes.length === 0 ? (
+                    <p className="px-4 py-6 text-sm text-gray-500 dark:text-gray-400">No quizzes for this subject.</p>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3">
+                      {courseQuizzes.map((q) => (
+                        <div key={q.id} className="border border-gray-100 dark:border-gray-800 rounded-lg p-3.5">
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-snug">{q.title}</h3>
+                            <span className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded ${statusColor(q.status)}`}>{q.status}</span>
+                          </div>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">{q.date}</p>
+                          <div className="flex items-center justify-between text-xs mt-3">
+                            <span className="text-gray-500 dark:text-gray-400">{q.submissions}/{q.total} submitted</span>
+                            {q.avgScore && <span className="font-semibold text-emerald-700 dark:text-emerald-300">Avg {q.avgScore}%</span>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setViewQuiz(q)}
+                            className="mt-3 w-full text-xs font-semibold py-1.5 rounded-lg text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                          >
+                            View Details
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
 
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
@@ -4334,9 +4637,15 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
 function LearningMaterialsPage() {
   const [materials, setMaterials] = useState<LearningMaterialItem[]>([]);
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [courseFilter, setCourseFilter] = useState("all");
   const [previewMaterial, setPreviewMaterial] = useState<LearningMaterialItem | null>(null);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [openCourses, setOpenCourses] = useState<Set<string>>(new Set());
+  const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set());
+  const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
   const hasMutatedMatRef = useRef(false);
 
   // Upload Form State
@@ -4363,7 +4672,7 @@ function LearningMaterialsPage() {
           courseName: m.courseTitle,
           type: m.type,
           category: m.category,
-          week: m.week,
+          week: m.week ?? undefined,
           size: m.size,
           date: m.date,
           icon: iconMap[m.type] || "📄",
@@ -4405,7 +4714,7 @@ function LearningMaterialsPage() {
     };
 
     const tempId = `mat-${Date.now()}`;
-    const weekNum = parseInt(uploadWeek, 10) || 1;
+    const week = uploadWeek === "general" ? undefined : parseInt(uploadWeek, 10) || 1;
     const newMat: LearningMaterialItem = {
       id: tempId,
       title: uploadTitle.trim(),
@@ -4413,7 +4722,7 @@ function LearningMaterialsPage() {
       courseName: courseNameMap[uploadCourse] || uploadCourse,
       type: uploadType,
       category: uploadType === "Video" ? "Lecture" : "Tutorial",
-      week: weekNum,
+      week,
       size: "2.5 MB",
       date: new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
       icon: iconMap[uploadType] || "📄",
@@ -4421,136 +4730,341 @@ function LearningMaterialsPage() {
     };
 
     setMaterials((prev) => [newMat, ...prev]);
+    setOpenCourses((prev) => new Set(prev).add(newMat.course));
+    setOpenWeeks((prev) => new Set(prev).add(
+      newMat.week === undefined
+        ? `${newMat.course}:general`
+        : `${newMat.course}:week:${newMat.week}`
+    ));
+    setOpenDetails((prev) => new Set(prev).add(newMat.id));
     setIsUploadOpen(false);
     setUploadTitle("");
     setUploadDesc("");
-    setDownloadToast(`Uploaded "${newMat.title}" successfully!`);
-    setTimeout(() => setDownloadToast(null), 3500);
+    setDownloadToast("Saving material...");
 
-    createStaffMaterialAction({
+    void createStaffMaterialAction({
       title: newMat.title,
       courseCode: uploadCourse,
       type: uploadType,
-      week: weekNum,
+      week,
       description: newMat.description,
     }).then((res) => {
-      if (res.success && res.material) {
+      if (!res.success || !res.material) {
+        setMaterials((prev) => prev.filter((item) => item.id !== tempId));
+        setDownloadToast(res.error || "Unable to save learning material.");
+      } else {
         setMaterials((prev) =>
-          prev.map((item) => (item.id === tempId ? { ...item, id: res.material!.id } : item))
+          prev.map((item) =>
+            item.id === tempId
+              ? { ...item, id: res.material!.id, week: res.material!.week ?? undefined }
+              : item
+          )
         );
+        setDownloadToast(`Uploaded "${newMat.title}" successfully!`);
       }
-    }).catch(() => {});
+      setTimeout(() => setDownloadToast(null), 3500);
+    }).catch((error) => {
+      console.error("[LearningMaterialsPage upload error]:", error);
+      setMaterials((prev) => prev.filter((item) => item.id !== tempId));
+      setDownloadToast("Unable to save learning material.");
+      setTimeout(() => setDownloadToast(null), 3500);
+    });
   };
 
-  const filtered = filter === "all"
-    ? materials
-    : materials.filter((m) => m.course === filter || m.type.toLowerCase() === filter.toLowerCase());
+  const toggleSetValue = (
+    setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+    key: string
+  ) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = materials.filter((m) => {
+    const matchesCourse = courseFilter === "all" || m.course === courseFilter;
+    const matchesSearch =
+      normalizedSearch.length === 0 ||
+      [m.title, m.course, m.courseName, m.type, m.description]
+        .join(" ")
+        .toLowerCase()
+        .includes(normalizedSearch);
+    return matchesCourse && matchesSearch;
+  });
+
+  const courseGroups = Array.from(new Set(filtered.map((m) => m.course))).map((course) => ({
+    course,
+    courseName: filtered.find((m) => m.course === course)?.courseName || course,
+    materials: filtered.filter((m) => m.course === course),
+  }));
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6" onClick={() => openMenu && setOpenMenu(null)}>
       <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
-        <span>Instructor</span><span>/</span><span className="text-gray-600">Learning Materials</span>
+        <span>Instructor</span><span>/</span><span className="text-gray-600 dark:text-gray-300">Learning Materials</span>
       </div>
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-900">Learning Materials</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Learning Materials</h1>
         <button
           onClick={() => setIsUploadOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
           style={{ background: "#1a3a9e" }}
         >
           <IconUpload /><span>Upload Material</span>
         </button>
       </div>
 
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
-        {["all", "ICT302", "ICT301", "Document", "Slides", "Video"].map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${filter === f ? "text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 cursor-pointer"}`}
-            style={filter === f ? { background: "#1a3a9e" } : {}}
+      <div className="flex flex-col sm:flex-row gap-2 mb-5">
+        <label className="relative flex-1">
+          <span className="sr-only">Search learning materials</span>
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search materials"
+            className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-sm text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </label>
+        <label>
+          <span className="sr-only">Filter by course</span>
+          <select
+            aria-label="Filter by course"
+            value={courseFilter}
+            onChange={(e) => setCourseFilter(e.target.value)}
+            className="w-full sm:w-44 px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] text-sm text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            {f === "all" ? "All Materials" : f}
-          </button>
-        ))}
+            <option value="all">All courses</option>
+            {Array.from(new Set(materials.map((m) => m.course))).map((course) => (
+              <option key={course} value={course}>{course}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filtered.map((m) => (
-          <div
-            key={m.id}
-            onClick={() => setPreviewMaterial(m)}
-            className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:shadow-md transition-shadow group cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-start justify-between mb-3">
-                <span className="text-2xl p-1 rounded-lg bg-gray-50">{m.icon}</span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${courseColors[m.course] || "bg-gray-100 text-gray-700"}`}>{m.course}</span>
-              </div>
-              <h3 className="text-sm font-bold text-gray-800 leading-snug mb-1 group-hover:text-blue-600 transition-colors">{m.title}</h3>
-              <p className="text-[10px] text-gray-500 mb-1">
-                {m.week ? `Week ${m.week} · ` : ""}{m.type} · {m.size}
-              </p>
-              <p className="text-[10px] text-gray-400 mb-4">Uploaded {m.date}</p>
-            </div>
-            <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-              <button
-                onClick={() => setPreviewMaterial(m)}
-                className="flex-1 flex items-center justify-center gap-1 text-xs font-semibold py-1.5 rounded-xl bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors cursor-pointer"
-              >
-                <IconEye /><span>Preview</span>
-              </button>
-              <button
-                onClick={() => handleDownload(m)}
-                className="p-1.5 rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors cursor-pointer"
-                title="Download"
-              >
-                <IconDownload />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {courseGroups.length === 0 ? (
+        <div className="py-12 text-center text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-800">
+          No materials match your search.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {courseGroups.map((group) => {
+            const courseKey = group.course;
+            const courseOpen = openCourses.has(courseKey) || normalizedSearch.length > 0 || courseFilter !== "all";
+            const weekNumbers = Array.from(new Set(
+              group.materials
+                .filter((m) => m.week !== undefined)
+                .map((m) => m.week as number)
+            )).sort((a, b) => a - b);
+            const generalMaterials = group.materials.filter((m) => m.week === undefined);
+
+            const renderMaterial = (m: LearningMaterialItem) => {
+              const detailsOpen = openDetails.has(m.id);
+              const menuOpen = openMenu === m.id;
+              return (
+                <div key={m.id} className="relative border-t border-gray-100 dark:border-gray-800 first:border-t-0">
+                  <div className="flex items-center gap-3 py-3 px-3 sm:px-4">
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        onClick={() => setPreviewMaterial(m)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setPreviewMaterial(m);
+                          }
+                        }}
+                        tabIndex={0}
+                        className="text-sm font-semibold text-gray-800 dark:text-gray-100 cursor-pointer hover:text-blue-700 dark:hover:text-blue-300 truncate"
+                      >
+                        {m.title}
+                      </h3>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{m.type}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMaterial(m)}
+                      className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
+                      aria-label={`Preview ${m.title}`}
+                    >
+                      <IconEye /><span className="hidden sm:inline">Preview</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(m)}
+                      className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
+                      aria-label={`Download ${m.title}`}
+                      title="Download"
+                    >
+                      <IconDownload />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenu(menuOpen ? null : m.id);
+                      }}
+                      className="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
+                      aria-label={`More actions for ${m.title}`}
+                      aria-expanded={menuOpen}
+                    >
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5" aria-hidden="true">
+                        <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
+                      </svg>
+                    </button>
+                    {menuOpen && (
+                      <div
+                        role="menu"
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-3 top-12 z-20 w-40 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#111827] py-1"
+                      >
+                        <button
+                          role="menuitem"
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            setPreviewMaterial(m);
+                          }}
+                          className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                        >
+                          View details
+                        </button>
+                        <button
+                          role="menuitem"
+                          type="button"
+                          onClick={() => {
+                            toggleSetValue(setOpenDetails, m.id);
+                            setOpenMenu(null);
+                          }}
+                          className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                        >
+                          {detailsOpen ? "Hide details" : "Show details"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {detailsOpen && (
+                    <div className="px-3 sm:px-4 pb-4 text-xs text-gray-500 dark:text-gray-400 space-y-1">
+                      {m.description && <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{m.description}</p>}
+                      <p><span className="font-medium text-gray-700 dark:text-gray-300">File size:</span> {m.size}</p>
+                      <p><span className="font-medium text-gray-700 dark:text-gray-300">Uploaded:</span> {m.date}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            };
+
+            return (
+              <section key={courseKey} className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-[#111827]">
+                <button
+                  type="button"
+                  onClick={() => toggleSetValue(setOpenCourses, courseKey)}
+                  aria-expanded={courseOpen}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-gray-900 dark:text-gray-100">{courseKey}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{group.courseName}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-gray-500 dark:text-gray-400">{group.materials.length}</span>
+                    <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${courseOpen ? "rotate-180" : ""}`} />
+                  </div>
+                </button>
+                {courseOpen && (
+                  <div className="border-t border-gray-200 dark:border-gray-800">
+                    {weekNumbers.map((week) => {
+                      const weekKey = `${courseKey}:week:${week}`;
+                      const weekOpen = openWeeks.has(weekKey) || normalizedSearch.length > 0;
+                      const weekMaterials = group.materials.filter((m) => m.week === week);
+                      return (
+                        <section key={weekKey} className="border-b border-gray-100 dark:border-gray-800 last:border-b-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleSetValue(setOpenWeeks, weekKey)}
+                            aria-expanded={weekOpen}
+                            className="w-full flex items-center justify-between px-4 py-3 text-left cursor-pointer"
+                          >
+                            <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Week {week}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-gray-500 dark:text-gray-400">{weekMaterials.length}</span>
+                              <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${weekOpen ? "rotate-180" : ""}`} />
+                            </div>
+                          </button>
+                          {weekOpen && <div>{weekMaterials.map(renderMaterial)}</div>}
+                        </section>
+                      );
+                    })}
+                    {generalMaterials.length > 0 && (() => {
+                      const generalKey = `${courseKey}:general`;
+                      const generalOpen = openWeeks.has(generalKey) || normalizedSearch.length > 0;
+                      return (
+                        <section className="border-t border-gray-100 dark:border-gray-800">
+                          <button
+                            type="button"
+                            onClick={() => toggleSetValue(setOpenWeeks, generalKey)}
+                            aria-expanded={generalOpen}
+                            className="w-full flex items-center justify-between px-4 py-3 text-left cursor-pointer"
+                          >
+                            <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">General Resources</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-gray-500 dark:text-gray-400">{generalMaterials.length}</span>
+                              <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${generalOpen ? "rotate-180" : ""}`} />
+                            </div>
+                          </button>
+                          {generalOpen && <div>{generalMaterials.map(renderMaterial)}</div>}
+                        </section>
+                      );
+                    })()}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       {isUploadOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100">
-              <h3 className="text-lg font-bold text-gray-900">Upload Learning Material</h3>
+          <div className="bg-white dark:bg-[#111827] rounded-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100 dark:border-gray-800">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Upload Learning Material</h3>
               <button onClick={() => setIsUploadOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <IconX className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleUploadSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Material Title</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Material Title</label>
                 <input
                   type="text"
                   placeholder="e.g. Week 5: Advanced Relational Queries"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-[#0b1220] text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Course</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Course</label>
                   <select
                     value={uploadCourse}
                     onChange={(e) => setUploadCourse(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-[#0b1220] text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="ICT302">ICT302</option>
                     <option value="ICT301">ICT301</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Type</label>
                   <select
                     value={uploadType}
                     onChange={(e) => setUploadType(e.target.value as "Slides" | "Document" | "Video")}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-[#0b1220] text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="Slides">Slides</option>
                     <option value="Document">Document</option>
@@ -4559,31 +5073,33 @@ function LearningMaterialsPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Teaching Week</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Teaching Week</label>
+                <select
                   value={uploadWeek}
                   onChange={(e) => setUploadWeek(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-[#0b1220] text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="general">General Resources</option>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((week) => (
+                    <option key={week} value={week}>Week {week}</option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Description / Overview</label>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Description / Overview</label>
                 <textarea
                   rows={3}
                   placeholder="Brief summary of topics covered..."
                   value={uploadDesc}
                   onChange={(e) => setUploadDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-[#0b1220] text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsUploadOpen(false)}
-                  className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
+                  className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -7117,7 +7633,8 @@ function Footer() {
 
 // ── Root ──────────────────────────────────────────────────────────────────────
 export default function InstructorDashboard({ onLogout = () => {} }: { onLogout?: () => void }) {
-  const [active, setActive] = useState("dashboard");
+  const [{ active, courseCode }, setPage] = useState<{ active: string; courseCode?: string }>({ active: "dashboard" });
+  const setActive = (active: string) => setPage({ active });
   const hasRestoredTabRef = useRef(false);
   const isPopStateRef = useRef(false);
 
@@ -7282,12 +7799,11 @@ export default function InstructorDashboard({ onLogout = () => {} }: { onLogout?
 
       <main className="pt-16 min-h-screen flex flex-col transition-all duration-300" style={{ marginLeft: effectiveSidebarW }}>
         <div className="flex-1">
-          {active === "dashboard"     && <DashboardHome setActive={setActive} userName={userName} />}
-          {active === "courses"       && <MyCoursesPage setActive={setActive} />}
+          {active === "dashboard"     && <DashboardHome setActive={setActive} userName={userName} onOpenCourse={courseCode => setPage({ active: "courses", courseCode })} />}
+          {active === "courses"       && <MyCoursesPage key={courseCode ?? "list"} setActive={setActive} initialCourse={courseCode} />}
           {active === "students"      && <StudentsPage />}
           {active === "assignments"   && (
             <AssignmentsPage
-              setActive={setActive}
               courses={assignmentCourses}
               setCourses={setAssignmentCourses}
             />

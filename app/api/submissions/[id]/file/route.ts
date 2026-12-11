@@ -27,7 +27,12 @@ export async function GET(
       where: { id },
       include: {
         student: { select: { id: true, name: true, email: true } },
-        assignment: { select: { title: true, course: { select: { code: true, title: true } } } },
+        assignment: {
+          select: {
+            title: true,
+            course: { select: { code: true, title: true, instructorId: true } },
+          },
+        },
       },
     });
 
@@ -35,7 +40,10 @@ export async function GET(
       return NextResponse.json({ error: "Submission not found" }, { status: 404 });
     }
 
-    const isStaff = session.user.role === "instructor" || session.user.role === "admin";
+    const isStaff =
+      session.user.role === "admin" ||
+      (session.user.role === "instructor" &&
+        submission.assignment.course.instructorId === session.user.id);
     const isOwner = submission.studentId === session.user.id;
     if (!isStaff && !isOwner) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
