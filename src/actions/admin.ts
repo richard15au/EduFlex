@@ -454,12 +454,17 @@ export interface AdminAnalyticsDTO {
   totalStudents: number;
   totalInstructors: number;
   totalAdmins: number;
+  activeUsersCount: number;
+  activeSessionsCount: number;
   activeCourses: number;
   totalEnrollments: number;
   totalSubmissions: number;
   gradedSubmissions: number;
   pendingSubmissions: number;
+  quizAttemptsCount: number;
   avgPerformancePct: number;
+  availableTerms: string[];
+  enrollmentTrends: { label: string; count: number }[];
   gradeDistribution: {
     HD: number;
     DI: number;
@@ -497,7 +502,7 @@ export interface AdminSystemSettingsDTO {
 /**
  * WBS 6.1: Fetch live Reports & Analytics metrics directly from Neon PostgreSQL.
  */
-export async function getAdminAnalyticsAction(): Promise<{
+export async function getAdminAnalyticsAction(semester?: string): Promise<{
   success: boolean;
   analytics?: AdminAnalyticsDTO;
   error?: string;
@@ -508,8 +513,12 @@ export async function getAdminAnalyticsAction(): Promise<{
       return { success: false, error: auth.error };
     }
 
-    const [users, courses, enrollments, submissions, grades] = await Promise.all([
-      prisma.user.findMany({ select: { role: true } }),
+    const now = new Date();
+    const normalizedSemester = semester?.trim();
+    const filterByTerm = Boolean(normalizedSemester && normalizedSemester !== "ALL");
+
+    const [users, allCourses, activeSessionsCount, allEnrollments, quizAttempts] = await Promise.all([
+      prisma.user.findMany({ select: { role: true, status: true } }),
       prisma.course.findMany({
         include: {
           instructor: { select: { name: true } },
@@ -526,27 +535,54 @@ export async function getAdminAnalyticsAction(): Promise<{
         },
         orderBy: { code: "asc" },
       }),
-      prisma.enrollment.count(),
-      prisma.assignmentSubmission.findMany({
-        where: { isLatest: true },
-        select: { status: true, score: true, maxScore: true },
+      prisma.session.count({ where: { expiresAt: { gt: now } } }),
+      prisma.enrollment.findMany({
+        select: {
+          enrolledAt: true,
+          course: { select: { term: true, academicYear: true } },
+        },
       }),
-      prisma.gradeRecord.findMany({
-        select: { score: true, maxScore: true, percentage: true },
+      prisma.quizAttempt.findMany({
+        select: {
+          quiz: {
+            select: {
+              course: { select: { term: true, academicYear: true } },
+            },
+          },
+        },
       }),
     ]);
+
+    const availableTerms = Array.from(
+      new Set(allCourses.map((c) => `${c.term} ${c.academicYear}`))
+    );
+
+    const courses = filterByTerm
+      ? allCourses.filter((c) => `${c.term} ${c.academicYear}` === normalizedSemester)
+      : allCourses;
+
+    const filteredEnrollments = filterByTerm
+      ? allEnrollments.filter((e) => `${e.course.term} ${e.course.academicYear}` === normalizedSemester)
+      : allEnrollments;
+
+    const filteredQuizAttemptsCount = filterByTerm
+      ? quizAttempts.filter((q) => `${q.quiz.course.term} ${q.quiz.course.academicYear}` === normalizedSemester).length
+      : quizAttempts.length;
 
     const totalStudents = users.filter((u) => u.role === "STUDENT").length;
     const totalInstructors = users.filter((u) => u.role === "INSTRUCTOR").length;
     const totalAdmins = users.filter((u) => u.role === "ADMIN").length;
+    const activeUsersCount = users.filter((u) => u.status === "ACTIVE").length;
     const activeCourses = courses.filter((c) => c.status === "ACTIVE").length;
 
+    const submissions = courses.flatMap((c) => c.assignments.flatMap((a) => a.submissions));
     const totalSubmissions = submissions.length;
     const gradedSubmissions = submissions.filter(
       (s) => s.status === "GRADED" || s.score !== null
     ).length;
     const pendingSubmissions = Math.max(0, totalSubmissions - gradedSubmissions);
 
+    const grades = courses.flatMap((c) => c.gradeRecords);
     const gradeDistribution = { HD: 0, DI: 0, CR: 0, P: 0, F: 0 };
     const pcts: number[] = [];
 
@@ -569,6 +605,22 @@ export async function getAdminAnalyticsAction(): Promise<{
       pcts.length > 0
         ? Math.round((pcts.reduce((sum, v) => sum + v, 0) / pcts.length) * 10) / 10
         : 0;
+
+    // Build 12-month enrollment trend ending in current month
+    const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
+    const monthBuckets: { key: string; label: string; count: number }[] = [];
+    for (let offset = 11; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      monthBuckets.push({ key, label: monthFormatter.format(d), count: 0 });
+    }
+    const bucketMap = new Map(monthBuckets.map((b) => [b.key, b]));
+    for (const enr of filteredEnrollments) {
+      const d = new Date(enr.enrolledAt);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const bucket = bucketMap.get(key);
+      if (bucket) bucket.count += 1;
+    }
 
     const coursePerformance: AdminCoursePerformanceDTO[] = courses.map((c) => {
       const allSubs = c.assignments.flatMap((a) => a.submissions);
@@ -606,15 +658,20 @@ export async function getAdminAnalyticsAction(): Promise<{
         totalStudents,
         totalInstructors,
         totalAdmins,
+        activeUsersCount,
+        activeSessionsCount,
         activeCourses,
-        totalEnrollments: enrollments,
+        totalEnrollments: filteredEnrollments.length,
         totalSubmissions,
         gradedSubmissions,
         pendingSubmissions,
+        quizAttemptsCount: filteredQuizAttemptsCount,
         avgPerformancePct,
+        availableTerms,
+        enrollmentTrends: monthBuckets.map(({ label, count }) => ({ label, count })),
         gradeDistribution,
         coursePerformance,
-        generatedAt: new Date().toISOString(),
+        generatedAt: now.toISOString(),
       },
     };
   } catch (err) {

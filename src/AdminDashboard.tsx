@@ -2264,15 +2264,26 @@ function AdminEnrollment({
 }
 
 // ── 4. Reports & Analytics ────────────────────────────────────────────────────
-function SimpleLineChart() {
-  const points = [30, 45, 40, 60, 55, 80, 75, 95, 88, 110, 102, 124];
-  const max = Math.max(...points);
-  const w = 600; const h = 120; const pad = 10;
-  const xs = points.map((_, i) => pad + (i / (points.length - 1)) * (w - pad * 2));
-  const ys = points.map((v) => h - pad - ((v / max) * (h - pad * 2)));
+function SimpleLineChart({
+  trends,
+}: {
+  trends?: AdminAnalyticsDTO["enrollmentTrends"];
+}) {
+  const data =
+    trends && trends.length > 0
+      ? trends
+      : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map(
+          (label) => ({ label, count: 0 })
+        );
+  const points = data.map((d) => d.count);
+  const max = Math.max(1, ...points);
+  const w = 600; const h = 120; const pad = 14;
+  const xs = points.map((_, i) =>
+    points.length > 1 ? pad + (i / (points.length - 1)) * (w - pad * 2) : w / 2
+  );
+  const ys = points.map((v) => h - pad - (v / max) * (h - pad * 2));
   const d = xs.map((x, i) => `${i === 0 ? "M" : "L"}${x},${ys[i]}`).join(" ");
   const fill = xs.map((x, i) => `${i === 0 ? "M" : "L"}${x},${ys[i]}`).join(" ") + ` L${xs[xs.length - 1]},${h} L${xs[0]},${h} Z`;
-  const months = ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"];
   return (
     <svg viewBox={`0 0 ${w} ${h + 20}`} className="w-full h-32">
       <defs>
@@ -2284,7 +2295,10 @@ function SimpleLineChart() {
       <path d={fill} fill="url(#lgLine)" />
       <path d={d} fill="none" stroke="#1a3a9e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
       {xs.map((x, i) => (
-        <text key={i} x={x} y={h + 16} textAnchor="middle" fontSize="10" fill="#9ca3af">{months[i]}</text>
+        <g key={i}>
+          <circle cx={x} cy={ys[i]} r="3" fill="#1a3a9e" />
+          <text x={x} y={h + 16} textAnchor="middle" fontSize="10" fill="#9ca3af">{data[i].label}</text>
+        </g>
       ))}
     </svg>
   );
@@ -2342,7 +2356,7 @@ function AdminReports({
   onClearInitialAction?: () => void;
   onShowToast: (msg: string) => void;
 }) {
-  const [semester, setSemester] = useState("T3 2026");
+  const [semester, setSemester] = useState("ALL");
   const [showGenerateModal, setShowGenerateModal] = useState(initialAction === "generate");
   const [reportType, setReportType] = useState("Academic Performance Audit");
   const [reportFormat, setReportFormat] = useState("CSV Spreadsheet");
@@ -2350,10 +2364,10 @@ function AdminReports({
   const [liveAnalytics, setLiveAnalytics] = useState<AdminAnalyticsDTO | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(true);
 
-  const loadAnalytics = async () => {
+  const loadAnalytics = async (targetSemester: string = semester) => {
     setLoadingAnalytics(true);
     try {
-      const res = await getAdminAnalyticsAction();
+      const res = await getAdminAnalyticsAction(targetSemester);
       if (res.success && res.analytics) {
         setLiveAnalytics(res.analytics);
       }
@@ -2363,7 +2377,7 @@ function AdminReports({
   };
 
   useEffect(() => {
-    void loadAnalytics();
+    void loadAnalytics("ALL");
   }, []);
 
   useEffect(() => {
@@ -2462,14 +2476,20 @@ function AdminReports({
         <select
           value={semester}
           onChange={(e) => {
-            setSemester(e.target.value);
-            onShowToast(`Switched report view to ${e.target.value}`);
+            const nextSem = e.target.value;
+            setSemester(nextSem);
+            void loadAnalytics(nextSem);
+            onShowToast(`Switched report view to ${nextSem === "ALL" ? "All Terms" : nextSem}`);
           }}
           className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-300 cursor-pointer shadow-sm"
         >
-          <option value="T3 2026">Semester T3 2026</option>
-          <option value="T2 2026">Semester T2 2026</option>
-          <option value="T1 2026">Semester T1 2026</option>
+          <option value="ALL">All Academic Terms</option>
+          {(liveAnalytics?.availableTerms?.length
+            ? liveAnalytics.availableTerms
+            : ["T3 2026", "T2 2026"]
+          ).map((term) => (
+            <option key={term} value={term}>{`Semester ${term}`}</option>
+          ))}
         </select>
       </div>
 
@@ -2522,9 +2542,9 @@ function AdminReports({
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Enrollment Trends</p>
-            <span className="text-xs text-gray-400">12-month timeline</span>
+            <span className="text-xs text-gray-400">Live 12-month Neon DB timeline</span>
           </div>
-          <SimpleLineChart />
+          <SimpleLineChart trends={liveAnalytics?.enrollmentTrends} />
         </div>
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
@@ -2539,8 +2559,13 @@ function AdminReports({
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 mb-5">
         <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Course Enrollment Capacities</p>
         <div className="space-y-3">
-          {courses.map((c, i) => {
-            const pct = Math.round((c.students / Math.max(c.capacity, 1)) * 100);
+          {(liveAnalytics?.coursePerformance ?? courses.map((c) => ({
+            code: c.code,
+            name: c.name,
+            enrolled: c.students,
+            capacity: c.capacity,
+          }))).map((c, i) => {
+            const pct = Math.round((c.enrolled / Math.max(c.capacity, 1)) * 100);
             const colors = ["#16a34a", "#2563eb", "#db2777", "#ea580c", "#7c3aed"];
             const color = colors[i % colors.length];
             return (
@@ -2551,7 +2576,7 @@ function AdminReports({
                     <span className="text-sm text-gray-700 font-medium">{c.name}</span>
                   </div>
                   <span className="text-xs text-gray-500">
-                    {c.students}/{c.capacity} — <span className="font-bold" style={{ color }}>{pct}%</span>
+                    {c.enrolled}/{c.capacity} — <span className="font-bold" style={{ color }}>{pct}%</span>
                   </span>
                 </div>
                 <ProgressBar pct={pct} color={color} />
@@ -2563,13 +2588,29 @@ function AdminReports({
 
       {/* System Overview */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-        <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">System Activity Overview</p>
+        <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">System Activity Overview (Live Neon DB)</p>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: "Active Users",          value: String(Math.round(users.length * 0.8)), sub: "active sessions today" },
-            { label: "Assignments Submitted", value: "3,210", sub: "this semester" },
-            { label: "Quiz Attempts",         value: "1,876", sub: "attempts completed" },
-            { label: "System Reliability",    value: "99.9%", sub: "uptime guarantee" },
+            {
+              label: "Active Users",
+              value: String(liveAnalytics?.activeUsersCount ?? users.filter((u) => u.status === "Active").length),
+              sub: `${liveAnalytics?.activeSessionsCount ?? 0} active sessions`,
+            },
+            {
+              label: "Assignments Submitted",
+              value: String(liveAnalytics?.totalSubmissions ?? 0),
+              sub: `${liveAnalytics?.gradedSubmissions ?? 0} graded · ${liveAnalytics?.pendingSubmissions ?? 0} pending`,
+            },
+            {
+              label: "Quiz Attempts",
+              value: String(liveAnalytics?.quizAttemptsCount ?? 0),
+              sub: "recorded in Neon DB",
+            },
+            {
+              label: "Total Enrollments",
+              value: String(liveAnalytics?.totalEnrollments ?? enrollments.length),
+              sub: `across ${liveAnalytics?.coursePerformance.length ?? courses.length} courses`,
+            },
           ].map((s) => (
             <div key={s.label} className="rounded-xl bg-gray-50 border border-gray-100 p-4">
               <p className="text-xs text-gray-500 mb-1">{s.label}</p>
@@ -2613,12 +2654,20 @@ function AdminReports({
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Academic Term</label>
                 <select
                   value={semester}
-                  onChange={(e) => setSemester(e.target.value)}
+                  onChange={(e) => {
+                    const nextSem = e.target.value;
+                    setSemester(nextSem);
+                    void loadAnalytics(nextSem);
+                  }}
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-300"
                 >
-                  <option value="T2 2026">Trimester 2, 2026 (Current)</option>
-                  <option value="T1 2026">Trimester 1, 2026</option>
-                  <option value="T3 2025">Trimester 3, 2025</option>
+                  <option value="ALL">All Academic Terms</option>
+                  {(liveAnalytics?.availableTerms?.length
+                    ? liveAnalytics.availableTerms
+                    : ["T3 2026", "T2 2026"]
+                  ).map((term) => (
+                    <option key={term} value={term}>{`Semester ${term}`}</option>
+                  ))}
                 </select>
               </div>
 
