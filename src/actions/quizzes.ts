@@ -55,80 +55,6 @@ export interface SubmitQuizResult {
   error?: string;
 }
 
-// ── Default Capstone Project 2 Question Bank ──────────────────────────────────
-const DEFAULT_ICT302_QUESTIONS = [
-  {
-    questionNumber: 1,
-    prompt: "In a pure Next.js Server Components architecture, how should sensitive database queries be executed securely?",
-    codeSnippet: "export async function getDashboardData() {\n  // Architecture evaluation\n}",
-    options: [
-      "Inside React useEffect hooks via client-side fetch calls to public endpoints",
-      "Directly inside Server Components and Server Actions utilizing connection poolers with zero client-side exposure",
-      "Through unauthenticated GraphQL endpoints rendered directly in DOM attributes",
-      "By baking database credentials into process.env exposed with NEXT_PUBLIC_ prefixes",
-    ],
-    correctIndex: 1,
-    explanation: "Server Components and Server Actions execute strictly on the server node, keeping database credentials and queries completely isolated from the client bundle.",
-    points: 1,
-  },
-  {
-    questionNumber: 2,
-    prompt: "What is the primary benefit of deploying Neon serverless connection poolers for high-concurrency educational applications?",
-    codeSnippet: null,
-    options: [
-      "It completely eliminates the need for database indexing",
-      "It multiplexes thousands of ephemeral serverless connections over a small pool of warm Postgres connections",
-      "It converts relational tables into NoSQL document collections automatically",
-      "It forces all SQL queries to execute synchronously on the client device",
-    ],
-    correctIndex: 1,
-    explanation: "Neon PgBouncer connection pooling prevents serverless functions from overwhelming PostgreSQL max_connections limits during concurrent quiz and assignment submissions.",
-    points: 1,
-  },
-  {
-    questionNumber: 3,
-    prompt: "According to WCAG 2.1 AA accessibility standards, what is the minimum required color contrast ratio for normal text?",
-    codeSnippet: null,
-    options: [
-      "2.5:1",
-      "3.0:1",
-      "4.5:1",
-      "7.0:1",
-    ],
-    correctIndex: 2,
-    explanation: "WCAG 2.1 AA requires a contrast ratio of at least 4.5:1 for normal body text and 3:1 for large text (18pt or 14pt bold).",
-    points: 1,
-  },
-  {
-    questionNumber: 4,
-    prompt: "When implementing the Playwright automated E2E test suite for submission verification, which strategy best avoids flaky test runs?",
-    codeSnippet: "await expect(page.locator('#receipt-badge')).toBeVisible();",
-    options: [
-      "Using hardcoded page.waitForTimeout(5000) sleeps before every assertion",
-      "Relying on web-first auto-retrying assertions like expect(locator).toBeVisible() and awaiting network idle states",
-      "Running all browser tests concurrently without isolating user test fixtures",
-      "Disabling TypeScript strict mode across test specifications",
-    ],
-    correctIndex: 1,
-    explanation: "Playwright web-first assertions automatically retry assertions until a timeout is reached, eliminating timing jitter and arbitrary sleep statements.",
-    points: 1,
-  },
-  {
-    questionNumber: 5,
-    prompt: "Under KOI Subject Guidelines Section 2.8, what percentage score band qualifies for a High Distinction (HD) grade?",
-    codeSnippet: null,
-    options: [
-      "75% – 84%",
-      "80% – 89%",
-      "85% – 100%",
-      "90% – 100%",
-    ],
-    correctIndex: 2,
-    explanation: "High Distinction (HD) corresponds to 85% – 100%, Distinction (DI) to 75% – 84%, Credit (CR) to 65% – 74%, and Pass (P) to 50% – 64%.",
-    points: 1,
-  },
-];
-
 function getKoiGradeDetails(percentage: number): { code: "HD" | "DI" | "CR" | "P" | "F"; label: string } {
   if (percentage >= 85) return { code: "HD", label: "High Distinction (HD)" };
   if (percentage >= 75) return { code: "DI", label: "Distinction (DI)" };
@@ -147,7 +73,7 @@ export async function startQuizAttemptAction(
 ): Promise<StartQuizResult> {
   try {
     const session = await getServerSession();
-    if (!session || !session.user) {
+    if (session?.user.role !== "student") {
       return { success: false, error: "Unauthorized. Please log in as a student to begin quiz." };
     }
 
@@ -160,8 +86,8 @@ export async function startQuizAttemptAction(
     const serverTime = await getNeonServerTime();
     const dbNow = new Date(serverTime.timestampMs);
 
-    // 1. Locate or create Quiz in Neon PostgreSQL
-    let quiz = await prisma.quiz.findFirst({
+    // Load only an existing quiz that is published for this student's course.
+    const quiz = await prisma.quiz.findFirst({
       where: {
         OR: [
           { slug: quizSlugOrId },
@@ -174,45 +100,41 @@ export async function startQuizAttemptAction(
       },
     });
 
-    if (!quiz) {
-      // Find active course (ICT302)
-      const course = await prisma.course.findFirst({
-        where: { code: "ICT302" },
-      });
+    if (!quiz || quiz.status !== "PUBLISHED") {
+      return { success: false, error: "This quiz is unavailable or has not been published." };
+    }
 
-      if (!course) {
-        return { success: false, error: "Course ICT302 not found." };
+    if (quiz.questions.length === 0) {
+      console.error("[startQuizAttemptAction] Published quiz has no questions:", quiz.id);
+      return { success: false, error: "This quiz is not configured correctly. Contact your instructor." };
+    }
+
+    const sanitizedQuestions: SanitizedQuizQuestion[] = [];
+    for (const question of quiz.questions) {
+      const options = question.optionsJson;
+      if (!Array.isArray(options) || options.length < 2 || !options.every((option) => typeof option === "string")) {
+        console.error("[startQuizAttemptAction] Quiz question has invalid options:", question.id);
+        return { success: false, error: "This quiz is not configured correctly. Contact your instructor." };
       }
-
-      quiz = await prisma.quiz.create({
-        data: {
-          slug: quizSlugOrId,
-          courseId: course.id,
-          title: "Sprint 1 Knowledge Check: Architecture & Verification",
-          description: "Technical assessment evaluating Next.js Server Actions, Neon PostgreSQL connection pooling, and WCAG accessibility standards.",
-          dueDate: new Date(dbNow.getTime() + 7 * 24 * 60 * 60 * 1000),
-          timeLimitMins: 30,
-          attemptsAllowed: 2,
-          maxScore: 5,
-          weightPct: 5,
-          status: "PUBLISHED",
-          questions: {
-            create: DEFAULT_ICT302_QUESTIONS.map((q) => ({
-              questionNumber: q.questionNumber,
-              prompt: q.prompt,
-              codeSnippet: q.codeSnippet,
-              optionsJson: q.options,
-              correctIndex: q.correctIndex,
-              explanation: q.explanation,
-              points: q.points,
-            })),
-          },
-        },
-        include: {
-          questions: { orderBy: { questionNumber: "asc" } },
-          course: { select: { code: true, title: true } },
-        },
+      sanitizedQuestions.push({
+        id: question.id,
+        questionNumber: question.questionNumber,
+        prompt: question.prompt,
+        codeSnippet: question.codeSnippet,
+        options,
+        points: question.points,
       });
+    }
+
+    const enrollment = await prisma.enrollment.findFirst({
+      where: { studentId, courseId: quiz.courseId, status: "ENROLLED" },
+      select: { id: true },
+    });
+    if (!enrollment) {
+      return { success: false, error: "You are not currently enrolled in this quiz's subject." };
+    }
+    if ((quiz.availableFrom && quiz.availableFrom > dbNow) || quiz.dueDate < dbNow) {
+      return { success: false, error: "This quiz is not currently available." };
     }
 
     // 2. Check for active IN_PROGRESS attempt or previous attempts
@@ -225,18 +147,17 @@ export async function startQuizAttemptAction(
     });
 
     if (!activeAttempt) {
-      const completedAttemptsCount = await prisma.quizAttempt.count({
+      const previousAttemptsCount = await prisma.quizAttempt.count({
         where: {
           quizId: quiz.id,
           studentId,
-          status: "SUBMITTED",
         },
       });
 
-      if (completedAttemptsCount >= quiz.attemptsAllowed) {
+      if (previousAttemptsCount >= quiz.attemptsAllowed) {
         return {
           success: false,
-          error: `Maximum attempts reached (${completedAttemptsCount}/${quiz.attemptsAllowed}). You cannot re-take this quiz.`,
+          error: `Maximum attempts reached (${previousAttemptsCount}/${quiz.attemptsAllowed}). You cannot re-take this quiz.`,
         };
       }
 
@@ -244,7 +165,7 @@ export async function startQuizAttemptAction(
         data: {
           quizId: quiz.id,
           studentId,
-          attemptNumber: completedAttemptsCount + 1,
+          attemptNumber: previousAttemptsCount + 1,
           status: "IN_PROGRESS",
           maxScore: quiz.maxScore,
           startedAt: dbNow,
@@ -259,24 +180,6 @@ export async function startQuizAttemptAction(
 
     // 4. Task 3.6: SERVER-SIDE ANSWER KEY PROTECTION
     // Strip correctIndex and explanation from questions before sending to client
-    const sanitizedQuestions: SanitizedQuizQuestion[] = quiz.questions.map((q) => {
-      let optionsList: string[] = [];
-      if (Array.isArray(q.optionsJson)) {
-        optionsList = q.optionsJson as string[];
-      } else {
-        optionsList = ["Option A", "Option B", "Option C", "Option D"];
-      }
-
-      return {
-        id: q.id,
-        questionNumber: q.questionNumber,
-        prompt: q.prompt,
-        codeSnippet: q.codeSnippet,
-        options: optionsList,
-        points: q.points,
-      };
-    });
-
     return {
       success: true,
       attemptId: activeAttempt.id,

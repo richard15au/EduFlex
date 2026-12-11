@@ -6,6 +6,9 @@ import { useState, useRef, useEffect, useMemo } from "react";
 // import AdminDashboard from "./AdminDashboard";
 // import InstructorDashboard from "./InstructorDashboard";
 // import { HomePage, LoginPage, RegisterPage } from "./PublicPages";
+import LearningMaterialsPage from "./LearningMaterialsPage";
+import StudentAssessmentsWorkspace from "./StudentAssessmentsWorkspace";
+import StudentSubjectCard from "./StudentSubjectCard";
 import { getSessionUser, clearSession, getInitials } from "./auth";
 import {
   getSharedCourses,
@@ -32,9 +35,12 @@ import {
 } from "./StudentPages";
 import {
   getStudentDashboardData,
+  getStudentQuizzes,
   type StudentDashboardResponse,
   type StudentDashboardStats,
   type StudentDeadlineItem,
+  type StudentAnnouncementItem,
+  type StudentQuizCourse,
   type ServerTimeInfo,
 } from "./actions/student";
 import {
@@ -686,11 +692,6 @@ function AnnouncementBanner({ onClick }: { onClick?: () => void }) {
       }}
       aria-label="Student announcements ticker"
     >
-      <div className="shrink-0 w-10 h-10 bg-red-500 rounded-xl flex items-center justify-center text-white">
-        <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
-          <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" />
-        </svg>
-      </div>
       <div className="flex-1 overflow-hidden">
         <p className="text-white font-semibold text-sm mb-0.5">Announcements</p>
         <div className="overflow-hidden">
@@ -706,46 +707,32 @@ function AnnouncementBanner({ onClick }: { onClick?: () => void }) {
   );
 }
 
-// ── Progress Bar ──────────────────────────────────────────────────────────────
-function ProgressBar({ pct, color }: { pct: number; color: string }) {
-  return (
-    <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700/60 overflow-hidden">
-      <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: color }} />
-    </div>
-  );
-}
-
 // ── Active Course Row ─────────────────────────────────────────────────────────
 function ActiveCourseCard({
-  code, title, term, school, pct, bgColor, accentColor, svgIcon, onOpen, theme,
+  code, title, term, school, bgColor, accentColor, svgIcon, onOpen, theme,
 }: ActiveCourse & { onOpen: () => void; theme?: "Light" | "Dark" }) {
   const isDark = theme === "Dark";
   return (
-    <div
-      className="active-course-card rounded-2xl border border-gray-100 dark:border-gray-800/80 shadow-sm hover:shadow-md transition-shadow flex flex-col cursor-pointer dark:bg-[#131b2e] dark:hover:border-gray-700"
+    <button
+      type="button"
+      className="active-course-card w-full rounded-2xl border border-gray-100 dark:border-gray-800/80 bg-white text-left shadow-sm hover:shadow-md hover:border-blue-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 transition-shadow flex flex-col cursor-pointer dark:bg-[#131b2e] dark:hover:border-gray-700"
       style={isDark ? undefined : { background: bgColor }}
       onClick={onOpen}
     >
-      <div className="flex justify-center items-center py-5">
-        <div className="w-14 h-14 bg-white dark:bg-[#1e293b] rounded-xl flex items-center justify-center shadow-sm dark:shadow-none border border-transparent dark:border-gray-700/60">
+      <span className="flex justify-center items-center py-5">
+        <span className="w-14 h-14 bg-white dark:bg-[#1e293b] rounded-xl flex items-center justify-center shadow-sm dark:shadow-none border border-transparent dark:border-gray-700/60">
           {svgIcon(accentColor)}
-        </div>
-      </div>
-      <div className="px-4 pb-1">
-        <p className="text-[10px] font-semibold text-gray-400 dark:text-gray-400 mb-0.5 tracking-wider uppercase">{code}</p>
-        <p className="text-sm font-bold text-gray-800 dark:text-white leading-snug">{title} {term}</p>
-      </div>
-      <div className="px-4 py-3">
-        <p className="text-xs text-gray-500 dark:text-gray-300 mb-1.5">{pct}% complete</p>
-        <ProgressBar pct={pct} color={accentColor} />
-      </div>
-      <button
-        onClick={(e) => { e.stopPropagation(); onOpen(); }}
-        className="mt-auto mx-4 mb-4 py-1.5 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-white dark:bg-[#1e293b] hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-blue-100 dark:border-gray-700/80 transition-colors truncate px-2"
-      >
-        {school}
-      </button>
-    </div>
+        </span>
+      </span>
+      <span className="px-4 pb-1">
+        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-400">{code}</span>
+        <span className="block text-sm font-bold leading-snug text-gray-800 dark:text-white">{title} {term}</span>
+        <span className="mt-2 block text-xs text-gray-500 dark:text-gray-300">{school}</span>
+      </span>
+      <span className="mt-auto mx-4 mb-4 inline-flex min-h-10 items-center justify-center rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs font-semibold text-blue-700 dark:border-gray-700/80 dark:bg-[#1e293b] dark:text-blue-300">
+        View course
+      </span>
+    </button>
   );
 }
 
@@ -881,7 +868,7 @@ function CourseDetailModal({
   onClose: () => void;
   onGoToCourse?: (course: ActiveCourse) => void;
 }) {
-  const isCompleted = course.status === "Completed" || course.pct === 100;
+  const isCompleted = course.status === "Completed";
 
   return (
     <PanelModal title={`${course.code} — ${course.title}`} onClose={onClose}>
@@ -904,40 +891,21 @@ function CourseDetailModal({
           Instructor: <span className="font-semibold text-gray-800">{course.instructor}</span>
         </p>
       )}
-      <div className="mb-4">
-        <div className="flex justify-between text-sm mb-1.5">
-          <span className="text-gray-600 font-medium">{isCompleted ? "Course Completion" : "Progress"}</span>
-          <span className="font-bold" style={{ color: course.accentColor }}>{course.pct}%</span>
+      {isCompleted ? (
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          {[
+            { label: "Status", val: "Completed" },
+            { label: "Final Grade", val: course.grade ?? "Not released" },
+            { label: "Final Score", val: course.finalScore ?? "Not released" },
+            { label: "Completion Date", val: course.completionDate ?? "Not recorded" },
+          ].map((s) => (
+            <div key={s.label} className="bg-gray-50 rounded-xl p-3">
+              <p className="text-xs text-gray-500">{s.label}</p>
+              <p className="text-sm font-semibold text-gray-800">{s.val}</p>
+            </div>
+          ))}
         </div>
-        <ProgressBar pct={course.pct} color={course.accentColor} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        {isCompleted ? (
-          [
-            { label: "Status",          val: "Completed" },
-            { label: "Final Grade",     val: course.grade ?? "High Distinction (HD)" },
-            { label: "Final Score",     val: course.finalScore ?? "88%" },
-            { label: "Academic Record", val: "Archived & Verified" },
-          ].map((s) => (
-            <div key={s.label} className="bg-gray-50 rounded-xl p-3">
-              <p className="text-xs text-gray-500">{s.label}</p>
-              <p className="text-sm font-semibold text-gray-800">{s.val}</p>
-            </div>
-          ))
-        ) : (
-          [
-            { label: "Assignments", val: "2 pending" },
-            { label: "Quizzes",     val: "1 upcoming" },
-            { label: "Materials",   val: `${courseMaterials.length + classRecordings.length + additionalResources.length + codeAndLabResources.length} resources` },
-            { label: "Grade",       val: "In progress" },
-          ].map((s) => (
-            <div key={s.label} className="bg-gray-50 rounded-xl p-3">
-              <p className="text-xs text-gray-500">{s.label}</p>
-              <p className="text-sm font-semibold text-gray-800">{s.val}</p>
-            </div>
-          ))
-        )}
-      </div>
+      ) : null}
       <button
         onClick={() => {
           onClose();
@@ -1068,6 +1036,7 @@ const completedCourses: ActiveCourse[] = [
 // ── Assignments Page ──────────────────────────────────────────────────────────
 const assignmentStatuses = {
   submitted: { label: "Submitted", bg: "bg-green-50", text: "text-green-700", border: "border-green-200", dot: "bg-green-500" },
+  inProgress:{ label: "In Progress", bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-200", dot: "bg-blue-500" },
   dueSoon:   { label: "Due Soon",  bg: "bg-orange-50", text: "text-orange-600", border: "border-orange-200", dot: "bg-orange-400" },
   notStarted:{ label: "Not Started", bg: "bg-gray-100", text: "text-gray-600", border: "border-gray-200", dot: "bg-gray-400" },
   overdue:   { label: "Overdue",   bg: "bg-red-50",    text: "text-red-600",   border: "border-red-200",   dot: "bg-red-500" },
@@ -1613,6 +1582,18 @@ function buildStudentCourseGroups(
           subsCount = 0;
           ratioLabel = "0/1 Submitted";
         }
+      }
+
+      if (itemType === "Assessment" && totalSubs !== undefined && subsCount !== undefined && subsCount < totalSubs) {
+        const dueTime = new Date(item.due).getTime();
+        const diffDays = (dueTime - Date.now()) / (1000 * 60 * 60 * 24);
+        status = !Number.isNaN(dueTime) && diffDays < 0
+          ? "overdue"
+          : subsCount !== undefined && subsCount > 0
+            ? "inProgress"
+            : !Number.isNaN(dueTime) && diffDays <= 14
+              ? "dueSoon"
+              : "notStarted";
       }
 
       return {
@@ -2467,7 +2448,7 @@ function AssignmentDetailsView({
           className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 hover:text-blue-700 bg-white px-3.5 py-2 rounded-xl border border-gray-200 shadow-sm transition-all hover:border-blue-300 self-start sm:self-auto"
         >
           <IconChevronLeft className="w-4 h-4" />
-          <span>Back to Assignments</span>
+          <span>Back to Assessments</span>
         </button>
       </div>
 
@@ -4499,6 +4480,321 @@ function AssignmentsPage() {
   );
 }
 
+type StudentAssessmentFilter = "todo" | "submitted" | "all";
+type StudentAssessmentMilestone = "all" | "ass1" | "ass2" | "ass3";
+
+const studentAssessmentMilestones: { value: StudentAssessmentMilestone; label: string }[] = [
+  { value: "all", label: "All Assessments (1, 2 & 3)" },
+  { value: "ass1", label: "Assessment 1: Weekly Progress (20%)" },
+  { value: "ass2", label: "Assessment 2: Final Report (50%)" },
+  { value: "ass3", label: "Assessment 3: Presentation & Demo (30%)" },
+];
+
+function StudentAssessmentRow({
+  item,
+  course,
+  onSelect,
+  prominent = false,
+}: {
+  item: Assignment;
+  course: CourseGroup;
+  onSelect: (item: Assignment, course: CourseGroup) => void;
+  prominent?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`assessment-item-${item.id}`}
+      title={`Click to view details for ${item.name}`}
+      onClick={() => onSelect(item, course)}
+      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 rounded-xl px-4 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center ${
+        prominent
+          ? "border border-blue-200 bg-blue-50/60 hover:bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30 dark:hover:bg-blue-950/50"
+          : "border-b border-gray-100 last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/40"
+      }`}
+    >
+      <span className="min-w-0">
+        <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+          {course.code} · {course.title}
+        </span>
+        <span className="block break-words text-sm font-semibold text-gray-900 dark:text-gray-100">
+          {item.name}
+        </span>
+      </span>
+      <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300 sm:col-auto sm:row-auto">
+        <span>Due {item.dueDate || "date not set"}</span>
+        <span className={`font-medium ${assignmentStatuses[item.status].text}`}>
+          {assignmentStatuses[item.status].label}
+        </span>
+        {item.submissionRatioLabel && (
+          <span className="text-gray-500 dark:text-gray-400">{item.submissionRatioLabel}</span>
+        )}
+      </span>
+      <span className="col-start-2 row-span-2 row-start-1 self-center text-xs font-medium text-gray-500 dark:text-gray-400 sm:col-auto sm:row-auto">
+        {item.weight !== undefined ? `${item.weight}%` : ""}
+      </span>
+    </button>
+  );
+}
+
+function StudentAssessmentsPage() {
+  const [filter, setFilter] = useState<StudentAssessmentFilter>("todo");
+  const [milestone, setMilestone] = useState<StudentAssessmentMilestone>("all");
+  const [milestoneOpen, setMilestoneOpen] = useState(false);
+  const [allCourseGroups, setAllCourseGroups] = useState<CourseGroup[]>(() => {
+    const user = getSessionUser();
+    return buildStudentCourseGroups(
+      getSharedCourses(),
+      getSharedSubmissions(),
+      user?.email || "20030988@eduflex.richv.win"
+    );
+  });
+  const [selectedAssignment, setSelectedAssignment] = useState<{
+    assignment: Assignment;
+    course: CourseGroup;
+  } | null>(null);
+  const isDetailPopRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopOrHash = () => {
+      const hash = window.location.hash;
+      if (hash.startsWith("#tab=assignments/detail/")) {
+        const targetId = decodeURIComponent(hash.slice("#tab=assignments/detail/".length));
+        for (const group of allCourseGroups) {
+          const match = [...group.assignments, ...(group.assessments || [])].find((item) => item.id === targetId);
+          if (match) {
+            isDetailPopRef.current = true;
+            setSelectedAssignment({ assignment: match, course: group });
+            return;
+          }
+        }
+      } else if (!hash.includes("/detail")) {
+        isDetailPopRef.current = true;
+        setSelectedAssignment(null);
+      }
+    };
+    window.addEventListener("popstate", onPopOrHash);
+    window.addEventListener("hashchange", onPopOrHash);
+    return () => {
+      window.removeEventListener("popstate", onPopOrHash);
+      window.removeEventListener("hashchange", onPopOrHash);
+    };
+  }, [allCourseGroups]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (isDetailPopRef.current) {
+      isDetailPopRef.current = false;
+      return;
+    }
+    if (selectedAssignment) {
+      const targetHash = `#tab=assignments/detail/${encodeURIComponent(selectedAssignment.assignment.id)}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, "", `${window.location.pathname}${window.location.search}${targetHash}`);
+      }
+    } else if (window.location.hash.startsWith("#tab=assignments/detail")) {
+      window.history.pushState(null, "", `${window.location.pathname}${window.location.search}#tab=assignments`);
+    }
+  }, [selectedAssignment]);
+
+  useEffect(() => {
+    const refreshData = () => {
+      const user = getSessionUser();
+      const updatedGroups = buildStudentCourseGroups(
+        getSharedCourses(),
+        getSharedSubmissions(),
+        user?.email || "20030988@eduflex.richv.win"
+      );
+      setAllCourseGroups(updatedGroups);
+      setSelectedAssignment((previous) => {
+        if (!previous) return null;
+        const course = updatedGroups.find((group) => group.code === previous.course.code);
+        const assignment = course && [...course.assignments, ...(course.assessments || [])].find(
+          (item) => item.id === previous.assignment.id || item.name === previous.assignment.name
+        );
+        return course && assignment ? { assignment, course } : previous;
+      });
+    };
+    window.addEventListener("eduflex_assignment_sync", refreshData);
+    window.addEventListener("storage", refreshData);
+    return () => {
+      window.removeEventListener("eduflex_assignment_sync", refreshData);
+      window.removeEventListener("storage", refreshData);
+    };
+  }, []);
+
+  const handleStatusChange = (
+    assignmentId: string,
+    newStatus: AStatus,
+    details?: { score?: string; submissionDate?: string; feedback?: string }
+  ) => {
+    const update = (item: Assignment) => item.id === assignmentId
+      ? {
+          ...item,
+          status: newStatus,
+          score: details?.score ?? item.score,
+          submissionDate: details?.submissionDate ?? item.submissionDate,
+          feedback: details?.feedback ?? item.feedback,
+        }
+      : item;
+    setAllCourseGroups((groups) => groups.map((group) => ({
+      ...group,
+      assignments: group.assignments.map(update),
+      assessments: (group.assessments || []).map(update),
+    })));
+    setSelectedAssignment((previous) => previous && previous.assignment.id === assignmentId
+      ? { ...previous, assignment: update(previous.assignment) }
+      : previous);
+  };
+
+  if (selectedAssignment) {
+    return (
+      <AssignmentDetailsView
+        assignment={selectedAssignment.assignment}
+        course={selectedAssignment.course}
+        onBack={() => setSelectedAssignment(null)}
+        onStatusChange={handleStatusChange}
+      />
+    );
+  }
+
+  const matchesMilestone = (item: Assignment) => {
+    if (milestone === "all") return true;
+    const identifier = `${item.id} ${item.name}`.toLowerCase();
+    return identifier.includes(milestone) || identifier.includes(`assessment ${milestone.slice(-1)}`) ||
+      identifier.includes(`milestone ${milestone.slice(-1)}`);
+  };
+  const allItems = allCourseGroups.flatMap((course) =>
+    [...course.assignments, ...(course.assessments || [])]
+      .filter(matchesMilestone)
+      .map((item) => ({ item, course }))
+  );
+  const dueOrder = (left: { item: Assignment }, right: { item: Assignment }) => {
+    const leftDate = Date.parse(left.item.dueDate);
+    const rightDate = Date.parse(right.item.dueDate);
+    return (Number.isNaN(leftDate) ? Number.MAX_SAFE_INTEGER : leftDate) -
+      (Number.isNaN(rightDate) ? Number.MAX_SAFE_INTEGER : rightDate);
+  };
+  const todoItems = allItems.filter(({ item }) => item.status !== "submitted").sort(dueOrder);
+  const submittedItems = allItems.filter(({ item }) => item.status === "submitted").sort(dueOrder);
+  const nextUp = todoItems[0];
+  const visibleItems = (filter === "todo"
+    ? todoItems.slice(nextUp ? 1 : 0)
+    : filter === "submitted"
+      ? submittedItems
+      : allItems
+  ).sort(dueOrder);
+  const tabs: { value: StudentAssessmentFilter; label: string; count: number }[] = [
+    { value: "todo", label: "To do", count: todoItems.length },
+    { value: "submitted", label: "Submitted", count: submittedItems.length },
+    { value: "all", label: "All", count: allItems.length },
+  ];
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-7 sm:px-6">
+      <header className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Assessments</h1>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+          Your deadlines and submissions, together across all subjects.
+        </p>
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          {todoItems.length} to do · {new Set(todoItems.map(({ course }) => course.code)).size} subjects
+        </p>
+      </header>
+
+      {filter === "todo" && nextUp && (
+        <section aria-label="Your next assessment" className="mb-6">
+          <h2 className="mb-2 text-sm font-semibold text-gray-800 dark:text-gray-200">Your next step</h2>
+          <StudentAssessmentRow
+            item={nextUp.item}
+            course={nextUp.course}
+            onSelect={(assignment, course) => setSelectedAssignment({ assignment, course })}
+            prominent
+          />
+        </section>
+      )}
+
+      <nav aria-label="Assessment status" className="mb-4 flex gap-1 border-b border-gray-200 dark:border-gray-800">
+        {tabs.map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            aria-current={filter === tab.value ? "page" : undefined}
+            onClick={() => setFilter(tab.value)}
+            className={`border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${
+              filter === tab.value
+                ? "border-blue-600 text-blue-700 dark:text-blue-300"
+                : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+            }`}
+          >
+            {tab.label} <span className="ml-1 text-xs text-gray-500">{tab.count}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+          {filter === "todo" ? "More to do" : filter === "submitted" ? "Submitted work" : "All assessments"}
+        </h2>
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={milestoneOpen}
+            onClick={() => setMilestoneOpen((open) => !open)}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-[#131b2e] dark:text-gray-200 dark:hover:bg-gray-800"
+          >
+            {studentAssessmentMilestones.find((option) => option.value === milestone)?.label ?? "All Assessments"}
+            <IconChevronDown className="h-3.5 w-3.5" />
+          </button>
+          {milestoneOpen && (
+            <div className="absolute right-0 top-full z-30 mt-1 min-w-[280px] rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-[#131b2e]">
+              {studentAssessmentMilestones.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => {
+                    setMilestone(option.value);
+                    setMilestoneOpen(false);
+                  }}
+                  className={`w-full px-4 py-2.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-gray-800 ${
+                    milestone === option.value ? "font-semibold text-blue-700 dark:text-blue-300" : "text-gray-700 dark:text-gray-200"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {visibleItems.length > 0 ? (
+        <section aria-label="Assessment list" className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-[#131b2e]">
+          {visibleItems.map(({ item, course }) => (
+            <StudentAssessmentRow
+              key={`${course.code}-${item.id}`}
+              item={item}
+              course={course}
+              onSelect={(assignment, selectedCourse) =>
+                setSelectedAssignment({ assignment, course: selectedCourse })
+              }
+            />
+          ))}
+        </section>
+      ) : (
+        <p role="status" className="rounded-xl border border-gray-200 bg-white px-5 py-8 text-center text-sm text-gray-600 dark:border-gray-800 dark:bg-[#131b2e] dark:text-gray-400">
+          {filter === "todo" && !nextUp
+            ? "You’re all caught up. There are no assessments to submit right now."
+            : filter === "submitted"
+              ? "No submitted assessments match this filter."
+              : "No assessments match this filter."}
+        </p>
+      )}
+    </main>
+  );
+}
+
 // ── Quizzes Page ─────────────────────────────────────────────────────────────
 const IconLock = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
@@ -4558,6 +4854,7 @@ export interface QuizCourseGroup {
   title: string;
   term: string;
   iconColor: string;
+  status?: "Active" | "Completed";
   quizzes: QuizItem[];
 }
 
@@ -4654,12 +4951,6 @@ const quizStatusStyles: Record<QuizStatus, { label: string; bg: string; text: st
   completed: { label: "Completed", bg: "bg-green-50",  text: "text-green-700", border: "border-green-100", dot: "bg-green-500" },
   overdue:   { label: "Overdue",   bg: "bg-red-50",    text: "text-red-600",   border: "border-red-100",   dot: "bg-red-500" },
 };
-
-const quizCourseOptions = [
-  { value: "all",    label: "All Courses" },
-  { value: "ICT302", label: "ICT302 – Information Technology Project 2" },
-  { value: "ICT301", label: "ICT301 – Information Technology Project 1" },
-];
 
 function QuizStatusBadge({ status }: { status: QuizStatus }) {
   const s = quizStatusStyles[status];
@@ -5046,6 +5337,8 @@ function QuizDetailsView({
   onStartQuiz,
   onReviewAnswers,
   isStarting = false,
+  error,
+  canReview = false,
 }: {
   quiz: QuizItem;
   group: QuizCourseGroup;
@@ -5053,6 +5346,8 @@ function QuizDetailsView({
   onStartQuiz: () => void;
   onReviewAnswers: () => void;
   isStarting?: boolean;
+  error?: string | null;
+  canReview?: boolean;
 }) {
   const isCompleted = quiz.status === "completed";
   const isLocked = quiz.status === "locked";
@@ -5082,7 +5377,7 @@ function QuizDetailsView({
           className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 hover:text-blue-700 bg-white px-3.5 py-2 rounded-xl border border-gray-200 shadow-sm transition-all hover:border-blue-300 self-start sm:self-auto"
         >
           <IconChevronLeft className="w-4 h-4" />
-          <span>Back to Quizzes &amp; Exams</span>
+          <span>Back to {group.code} quizzes</span>
         </button>
       </div>
 
@@ -5247,7 +5542,7 @@ function QuizDetailsView({
               </button>
             )}
 
-            {isCompleted && (
+            {isCompleted && canReview && (
               <button
                 onClick={onReviewAnswers}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white shadow-md hover:shadow-lg hover:opacity-95 transition-all bg-emerald-600 hover:bg-emerald-700"
@@ -5278,6 +5573,7 @@ function QuizDetailsView({
             )}
           </div>
         </div>
+        {error && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</p>}
       </div>
     </div>
   );
@@ -5291,6 +5587,7 @@ function QuizAttemptView({
   initialTimeLeft,
   onCancel,
   onSubmit,
+  error,
 }: {
   quiz: QuizItem;
   group: QuizCourseGroup;
@@ -5298,6 +5595,7 @@ function QuizAttemptView({
   initialTimeLeft?: number;
   onCancel: () => void;
   onSubmit: (userAnswers: Record<number, number>) => void;
+  error?: string | null;
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswers, setUserAnswers] = useState<Record<number, number>>({});
@@ -5346,6 +5644,7 @@ function QuizAttemptView({
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gray-100 flex flex-col">
+      {error && <p role="alert" className="mx-auto mt-4 w-full max-w-5xl rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
       {/* Sticky Top Header */}
       <div className="sticky top-16 z-30 bg-white border-b border-gray-200 shadow-sm px-6 py-3.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
@@ -5752,7 +6051,7 @@ function QuizResultView({
           className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 hover:text-blue-700 bg-white px-3.5 py-2 rounded-xl border border-gray-200 shadow-sm transition-all hover:border-blue-300 self-start sm:self-auto"
         >
           <IconChevronLeft className="w-4 h-4" />
-          <span>Back to Quizzes &amp; Exams</span>
+          <span>Back to {group.code} quizzes</span>
         </button>
       </div>
 
@@ -5967,7 +6266,7 @@ function QuizResultView({
             className="px-6 py-3 rounded-xl text-xs font-bold text-white shadow-md hover:shadow-lg transition-all"
             style={{ background: "#1a3a9e" }}
           >
-            Back to Quizzes &amp; Exams List
+            Back to {group.code} quizzes
           </button>
         </div>
       </div>
@@ -5975,145 +6274,115 @@ function QuizResultView({
   );
 }
 
-// ── Quiz Accordion Row ───────────────────────────────────────────────────────
-function QuizAccordion({
-  group,
-  filter,
-  defaultOpen = false,
-  onSelectQuiz,
+function quizSubjectHash(code: string) {
+  return `#tab=quizzes/subject/${encodeURIComponent(code)}`;
+}
+
+function SubjectQuizList({
+  group, visible, onSelectQuiz,
 }: {
   group: QuizCourseGroup;
-  filter: QuizFilter;
-  defaultOpen?: boolean;
-  onSelectQuiz: (quiz: QuizItem, group: QuizCourseGroup, mode?: "details" | "attempt" | "results") => void;
+  visible: QuizItem[];
+  onSelectQuiz: (quiz: QuizItem, group: QuizCourseGroup, mode?: "details" | "results") => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-
-  const visible = filter === "all"
-    ? group.quizzes
-    : group.quizzes.filter((q) => {
-        if (filter === "upcoming") return q.status === "open" || q.status === "locked";
-        if (filter === "completed") return q.status === "completed";
-        if (filter === "overdue") return q.status === "overdue";
-        return true;
-      });
-
-  if (filter !== "all" && visible.length === 0) return null;
-
+  if (!visible.length) {
+    return <p role="status" className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">No quizzes match this filter.</p>;
+  }
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 px-5 py-4 hover:bg-gray-50 transition-colors text-left"
-      >
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0"
-          style={{ background: group.iconColor }}>
-          {group.code.slice(0, 3)}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-gray-800">{group.code} — {group.title}</p>
-          <p className="text-xs text-gray-400">{group.term} · {visible.length} quiz{visible.length !== 1 ? "zes" : ""}</p>
-        </div>
-        <IconChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && visible.length > 0 && (
-        <div className="border-t border-gray-100">
-          <div className="grid px-5 py-2.5 bg-gray-50 border-b border-gray-100 gap-4"
-            style={{ gridTemplateColumns: "1fr 2fr 130px 120px 110px" }}>
-            {["Quiz", "Description", "Due Date", "Status", "Action"].map((h) => (
-              <p key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</p>
-            ))}
+    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="hidden gap-4 border-b border-gray-100 bg-gray-50 px-5 py-2.5 lg:grid lg:grid-cols-[1.5fr_2fr_7rem_6rem_5rem]">
+        {["Quiz", "Description", "Date", "Status", "Action"].map(label => (
+          <span key={label} className="text-xs font-medium text-gray-600">{label}</span>
+        ))}
+      </div>
+      {visible.map((q) => (
+        <div
+          key={q.id}
+          onClick={() => onSelectQuiz(q, group, "details")}
+          className="grid grid-cols-2 items-center gap-2 border-b border-gray-100 px-4 py-4 last:border-0 hover:bg-blue-50/40 cursor-pointer lg:grid-cols-[1.5fr_2fr_7rem_6rem_5rem] lg:gap-4 lg:px-5"
+        >
+          <div className="col-span-2 lg:col-span-1">
+            <button onClick={event => { event.stopPropagation(); onSelectQuiz(q, group, "details"); }} className="text-left text-sm font-semibold text-gray-800 hover:text-blue-700">{q.name}</button>
+            {q.score && (
+              <div className="flex items-center gap-1 mt-0.5">
+                <IconTrophy className="w-3 h-3 text-yellow-500" />
+                <span className="text-xs font-bold text-gray-600">{q.score}</span>
+              </div>
+            )}
           </div>
-          {visible.map((q) => (
-            <div
-              key={q.id}
-              onClick={() => onSelectQuiz(q, group, "details")}
-              className="grid items-center gap-4 px-5 py-3.5 border-b border-gray-100 last:border-0 hover:bg-blue-50/40 cursor-pointer transition-colors"
-              style={{ gridTemplateColumns: "1fr 2fr 130px 120px 110px" }}
-            >
-              <div>
-                <p className="text-sm font-semibold text-gray-800 hover:text-blue-700 transition-colors">{q.name}</p>
-                {q.score && (
-                  <div className="flex items-center gap-1 mt-0.5">
-                    <IconTrophy className="w-3 h-3 text-yellow-500" />
-                    <span className="text-xs font-bold text-gray-600">{q.score}</span>
-                  </div>
-                )}
-              </div>
-              <p className="text-xs text-gray-500 leading-relaxed">{q.description}</p>
-              <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                <IconClock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                <span>{q.dateTaken ?? q.dueDate}</span>
-              </div>
-              <div>
-                <QuizStatusBadge status={q.status} />
-              </div>
-              <div>
-                {q.status === "open" ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectQuiz(q, group, "details");
-                    }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all"
-                    style={{ background: "#1a3a9e" }}
-                  >
-                    <IconPlay className="w-3 h-3" /> Start
-                  </button>
-                ) : q.status === "completed" ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectQuiz(q, group, "results");
-                    }}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-green-700 bg-green-50 border border-green-200 hover:bg-green-100 transition-colors"
-                  >
-                    <IconCheck className="w-3 h-3" /> Review
-                  </button>
-                ) : q.status === "overdue" ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectQuiz(q, group, "details");
-                    }}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors"
-                  >
-                    <IconAlertCircle className="w-3 h-3" /> Overdue
-                  </button>
-                ) : (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectQuiz(q, group, "details");
-                    }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 bg-gray-100 border border-gray-200 hover:bg-gray-200 transition-colors"
-                  >
-                    <IconLock className="w-3 h-3" /> Locked
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+          <p className="col-span-2 text-xs leading-relaxed text-gray-500 lg:col-span-1">{q.description}</p>
+          <div className="flex items-center gap-1.5 text-xs text-gray-500">
+            <IconClock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <span>{q.dateTaken ?? q.dueDate}</span>
+          </div>
+          <div>
+            <QuizStatusBadge status={q.status} />
+          </div>
+          <div>
+            {q.status === "open" ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectQuiz(q, group, "details");
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all"
+                style={{ background: "#1a3a9e" }}
+              >
+                <IconPlay className="w-3 h-3" /> Start
+              </button>
+            ) : q.status === "completed" ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectQuiz(q, group, "results");
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-green-700 bg-green-50 border border-green-200 hover:bg-green-100 transition-colors"
+              >
+                <IconCheck className="w-3 h-3" /> Review
+              </button>
+            ) : q.status === "overdue" ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectQuiz(q, group, "details");
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors"
+              >
+                <IconAlertCircle className="w-3 h-3" /> Overdue
+              </button>
+            ) : (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectQuiz(q, group, "details");
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 bg-gray-100 border border-gray-200 hover:bg-gray-200 transition-colors"
+              >
+                <IconLock className="w-3 h-3" /> Locked
+              </button>
+            )}
+          </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
 // ── Main QuizzesPage Component ───────────────────────────────────────────────
 export function QuizzesPage({
-  groups = quizCourseGroups,
+  groups = [],
   onUpdateQuiz,
+  loading = false,
+  error,
 }: {
   groups?: QuizCourseGroup[];
   onUpdateQuiz?: (courseCode: string, quizId: string, updates: Partial<QuizItem>) => void;
+  loading?: boolean;
+  error?: string;
 }) {
   const [filter, setFilter] = useState<QuizFilter>("all");
-  const [courseFilter, setCourseFilter] = useState("all");
+  const [subjectCode, setSubjectCode] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>("dueDate");
-  const [courseOpen, setCourseOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
 
   // View mode management: list, details, attempt, results
   const [viewMode, setViewMode] = useState<"list" | "details" | "attempt" | "results">("list");
@@ -6127,6 +6396,7 @@ export function QuizzesPage({
   const [timeRemainingSecs, setTimeRemainingSecs] = useState<number | undefined>(undefined);
   const [isStartingQuiz, setIsStartingQuiz] = useState(false);
   const [isSubmittingQuiz, setIsSubmittingQuiz] = useState(false);
+  const [quizActionError, setQuizActionError] = useState<string | null>(null);
 
   const filterTabs: { id: QuizFilter; label: string }[] = [
     { id: "all",       label: "All Quizzes" },
@@ -6135,10 +6405,14 @@ export function QuizzesPage({
     { id: "overdue",   label: "Overdue" },
   ];
 
-  const handleSelectQuiz = (quiz: QuizItem, group: QuizCourseGroup, mode: "details" | "attempt" | "results" = "details") => {
+  const handleSelectQuiz = (quiz: QuizItem, group: QuizCourseGroup, mode: "details" | "results" = "details") => {
+    setQuizActionError(null);
+    setActiveQuestions(null);
+    setActiveAttemptId(null);
+    setTimeRemainingSecs(undefined);
     setSelectedQuizState({ quiz, group });
     setViewMode(mode);
-    const targetHash = `#tab=quizzes/detail/${encodeURIComponent(quiz.id)}`;
+    const targetHash = `#tab=quizzes/${mode === "results" ? "review" : "detail"}/${encodeURIComponent(quiz.id)}`;
     if (typeof window !== "undefined" && window.location.hash !== targetHash) {
       window.history.pushState(null, "", `${window.location.pathname}${window.location.search}${targetHash}`);
     }
@@ -6148,21 +6422,27 @@ export function QuizzesPage({
     if (typeof window === "undefined") return;
     const onPopOrHash = () => {
       const hash = window.location.hash;
-      if (hash.startsWith("#tab=quizzes/detail/")) {
-        const quizId = decodeURIComponent(hash.slice("#tab=quizzes/detail/".length));
-        for (const grp of groups) {
-          const match = grp.quizzes.find((q) => q.id === quizId);
-          if (match) {
-            setSelectedQuizState({ quiz: match, group: grp });
-            setViewMode("details");
+      setActiveQuestions(null);
+      setActiveAttemptId(null);
+      setTimeRemainingSecs(undefined);
+      const detail = /^#tab=quizzes\/(detail|review)\/([^/]+)$/.exec(hash);
+      if (detail) {
+        for (const group of groups) {
+          const quiz = group.quizzes.find(item => encodeURIComponent(item.id) === detail[2]);
+          if (quiz) {
+            setSubjectCode(group.code);
+            setSelectedQuizState({ quiz, group });
+            setViewMode(detail[1] === "review" && quiz.status === "completed" && quiz.userAnswers ? "results" : "details");
             return;
           }
         }
-      } else if (!hash.includes("/detail")) {
-        setSelectedQuizState(null);
-        setViewMode("list");
       }
+      const subject = groups.find(group => quizSubjectHash(group.code) === hash);
+      setSubjectCode(subject?.code ?? null);
+      setSelectedQuizState(null);
+      setViewMode("list");
     };
+    onPopOrHash();
     window.addEventListener("popstate", onPopOrHash);
     window.addEventListener("hashchange", onPopOrHash);
     return () => {
@@ -6171,10 +6451,13 @@ export function QuizzesPage({
     };
   }, [groups]);
 
+  useEffect(() => { setFilter("all"); }, [subjectCode]);
+
   const handleStartQuiz = async () => {
     if (!selectedQuizState) return;
     const { quiz, group } = selectedQuizState;
     setIsStartingQuiz(true);
+    setQuizActionError(null);
     try {
       const res = await startQuizAttemptAction({
         quizSlugOrId: quiz.id,
@@ -6197,15 +6480,11 @@ export function QuizzesPage({
         setActiveQuestions(mapped);
         setViewMode("attempt");
       } else {
-        const localQuestions = getQuizQuestions(quiz);
-        setActiveQuestions(localQuestions);
-        setViewMode("attempt");
+        setQuizActionError(res.error || "Quiz questions are not available. Please contact your instructor.");
       }
     } catch (err) {
-      console.warn("Falling back to local quiz questions:", err);
-      const localQuestions = getQuizQuestions(quiz);
-      setActiveQuestions(localQuestions);
-      setViewMode("attempt");
+      console.error("Failed to start quiz attempt:", err);
+      setQuizActionError("The quiz could not be started. Please try again.");
     } finally {
       setIsStartingQuiz(false);
     }
@@ -6214,102 +6493,60 @@ export function QuizzesPage({
   const handleQuizSubmit = async (userAnswers: Record<number, number>) => {
     if (!selectedQuizState) return;
     const { quiz, group } = selectedQuizState;
-    const currentQuestions = activeQuestions || getQuizQuestions(quiz);
+    const currentQuestions = activeQuestions ?? [];
+    if (!activeAttemptId || currentQuestions.length === 0) {
+      setQuizActionError("This quiz attempt is unavailable. Return to the quiz details and start again.");
+      return;
+    }
     setIsSubmittingQuiz(true);
-
-    if (activeAttemptId) {
-      try {
-        const answersPayload = currentQuestions.map((q, idx) => ({
-          questionId: q.id,
-          selectedIndex: userAnswers[idx] ?? -1,
-        }));
-
-        const submitRes = await submitQuizAttemptAction(activeAttemptId, answersPayload);
-        if (submitRes.success && submitRes.review) {
-          const unlockedQuestions: QuizQuestion[] = submitRes.review.map((r) => ({
-            id: r.id,
-            questionNumber: r.questionNumber,
-            text: r.prompt,
-            prompt: r.prompt,
-            codeSnippet: r.codeSnippet || undefined,
-            options: r.options,
-            correctIndex: r.correctIndex,
-            explanation: r.explanation,
-          }));
-          setActiveQuestions(unlockedQuestions);
-
-          const scoreStr = `${submitRes.score}/${submitRes.maxScore}`;
-          const pctStr = `${submitRes.percentage}%`;
-          const updatedQuiz: QuizItem = {
-            ...quiz,
-            status: "completed",
-            score: scoreStr,
-            percentage: pctStr,
-            dateTaken: submitRes.submittedAt || new Date().toLocaleDateString(),
-            attemptsUsed: (quiz.attemptsUsed ?? 0) + 1,
-            feedback: submitRes.feedback || "Attempt recorded in Neon PostgreSQL.",
-            userAnswers,
-          };
-
-          onUpdateQuiz?.(group.code, quiz.id, updatedQuiz);
-          setSelectedQuizState({ quiz: updatedQuiz, group });
-          setViewMode("results");
-          setIsSubmittingQuiz(false);
-          return;
-        }
-      } catch (err) {
-        console.error("Error submitting quiz attempt via Server Action:", err);
+    setQuizActionError(null);
+    try {
+      const answersPayload = currentQuestions.map((question, index) => ({
+        questionId: question.id,
+        selectedIndex: userAnswers[index] ?? -1,
+      }));
+      const result = await submitQuizAttemptAction(activeAttemptId, answersPayload);
+      if (!result.success || !result.review) {
+        setQuizActionError(result.error || "Your quiz attempt could not be submitted.");
+        return;
       }
+
+      const unlockedQuestions: QuizQuestion[] = result.review.map((item) => ({
+        id: item.id,
+        questionNumber: item.questionNumber,
+        text: item.prompt,
+        prompt: item.prompt,
+        codeSnippet: item.codeSnippet || undefined,
+        options: item.options,
+        correctIndex: item.correctIndex,
+        explanation: item.explanation,
+      }));
+      setActiveQuestions(unlockedQuestions);
+      const updatedQuiz: QuizItem = {
+        ...quiz,
+        status: "completed",
+        score: `${result.score}/${result.maxScore}`,
+        percentage: `${result.percentage}%`,
+        dateTaken: result.submittedAt,
+        attemptsUsed: (quiz.attemptsUsed ?? 0) + 1,
+        feedback: result.feedback,
+        userAnswers,
+      };
+      onUpdateQuiz?.(group.code, quiz.id, updatedQuiz);
+      setSelectedQuizState({ quiz: updatedQuiz, group });
+      setViewMode("results");
+    } catch (error) {
+      console.error("Failed to submit quiz attempt:", error);
+      setQuizActionError("Your quiz attempt could not be submitted. Please try again.");
+    } finally {
+      setIsSubmittingQuiz(false);
     }
-
-    // Local fallback calculation
-    let correctCount = 0;
-    currentQuestions.forEach((q, idx) => {
-      if (userAnswers[idx] === q.correctIndex) {
-        correctCount++;
-      }
-    });
-
-    const total = currentQuestions.length;
-    const scoreStr = `${correctCount}/${total}`;
-    const pct = Math.round((correctCount / total) * 1000) / 10;
-    const pctStr = `${pct}%`;
-
-    let feedback = "";
-    if (pct >= 85) {
-      feedback = "Outstanding performance! You have demonstrated exceptional comprehension of all key assessment concepts and best practices.";
-    } else if (pct >= 70) {
-      feedback = "Great work! You have a solid grasp of core assessment principles, with only minor areas requiring review.";
-    } else if (pct >= 50) {
-      feedback = "Passing attempt. Review the detailed questions feedback and explanations below to strengthen your understanding.";
-    } else {
-      feedback = "Needs further revision. Consult the learning materials and attempt review notes to improve before the next assessment.";
-    }
-
-    const now = new Date();
-    const dateStr = now.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
-
-    const updatedQuiz: QuizItem = {
-      ...quiz,
-      status: "completed",
-      score: scoreStr,
-      percentage: pctStr,
-      dateTaken: dateStr,
-      attemptsUsed: (quiz.attemptsUsed ?? 0) + 1,
-      feedback,
-      userAnswers,
-    };
-
-    onUpdateQuiz?.(group.code, quiz.id, updatedQuiz);
-    setSelectedQuizState({ quiz: updatedQuiz, group });
-    setViewMode("results");
-    setIsSubmittingQuiz(false);
   };
 
   // Dedicated View Switching
   if (selectedQuizState) {
     const { quiz, group } = selectedQuizState;
-    const questions = activeQuestions || getQuizQuestions(quiz);
+    const questions = activeQuestions ?? [];
 
     if (viewMode === "details") {
       return (
@@ -6317,12 +6554,11 @@ export function QuizzesPage({
           quiz={quiz}
           group={group}
           isStarting={isStartingQuiz}
-          onBack={() => {
-            setSelectedQuizState(null);
-            setViewMode("list");
-          }}
+          onBack={() => { window.location.hash = quizSubjectHash(group.code); }}
           onStartQuiz={handleStartQuiz}
           onReviewAnswers={() => setViewMode("results")}
+          error={quizActionError}
+          canReview={Boolean(activeQuestions?.length || quiz.userAnswers)}
         />
       );
     }
@@ -6336,6 +6572,7 @@ export function QuizzesPage({
           initialTimeLeft={timeRemainingSecs}
           onCancel={() => setViewMode("details")}
           onSubmit={handleQuizSubmit}
+          error={quizActionError}
         />
       );
     }
@@ -6347,80 +6584,103 @@ export function QuizzesPage({
           group={group}
           questions={questions}
           userAnswers={quiz.userAnswers}
-          onBackToQuizzes={() => {
-            setSelectedQuizState(null);
-            setViewMode("list");
-          }}
+          onBackToQuizzes={() => { window.location.hash = quizSubjectHash(group.code); }}
           onViewDetails={() => setViewMode("details")}
         />
       );
     }
   }
 
-  const allQuizzes = groups.flatMap((g) => g.quizzes);
-  const totalCount     = allQuizzes.length;
-  const upcomingCount  = allQuizzes.filter((q) => q.status === "open" || q.status === "locked").length;
-  const completedCount = allQuizzes.filter((q) => q.status === "completed").length;
-  const overdueCount   = allQuizzes.filter((q) => q.status === "overdue").length;
-
-  const visibleGroups = groups
-    .filter((g) => courseFilter === "all" || g.code === courseFilter)
-    .map((g) => {
-      const sorted = [...g.quizzes].sort((a, b) => {
-        if (sortBy === "newest") return new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime();
-        if (sortBy === "oldest") return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-        if (sortBy === "status") return a.status.localeCompare(b.status);
-        return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-      });
-      return { ...g, quizzes: sorted };
-    });
-
-  const courseLabel = quizCourseOptions.find((o) => o.value === courseFilter)?.label ?? "All Courses";
-  const sortLabel   = sortOptions.find((o) => o.value === sortBy)?.label ?? "Due Date";
+  const subject = groups.find(group => group.code === subjectCode);
+  if (!subject) {
+    return (
+      <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:p-7">
+        <div className="mb-5 border-b border-gray-200 pb-3 dark:border-gray-700">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Quizzes &amp; Exams</h1>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Choose a subject to view its quizzes.</p>
+        </div>
+        {error && <p role="alert" className="mb-4 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+        {loading && <p role="status" className="mb-4 text-sm text-gray-600 dark:text-gray-400">Loading your quiz subjects…</p>}
+        {(["Active", "Completed"] as const).map((status) => {
+          const subjectGroups = groups.filter((group) => group.status === status);
+          if (!subjectGroups.length) return null;
+          return (
+            <section key={status} aria-labelledby={`quiz-subjects-${status.toLowerCase()}`} className="mb-6">
+              <h2 id={`quiz-subjects-${status.toLowerCase()}`} className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">
+                {status === "Active" ? "Current trimester" : "Previous trimesters"}
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {subjectGroups.map(group => (
+                  <StudentSubjectCard
+                    key={`${group.code}-${group.term}`}
+                    code={group.code}
+                    title={group.title}
+                    term={group.term}
+                    detail={`${group.quizzes.length} ${group.quizzes.length === 1 ? "quiz" : "quizzes"} & exams`}
+                    accentColor={group.iconColor}
+                    icon={<IconQuiz />}
+                    onSelect={() => { window.location.hash = quizSubjectHash(group.code); }}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+        {!loading && !error && !groups.length && <p role="status" className="text-sm text-gray-600 dark:text-gray-400">No quiz subjects are available.</p>}
+      </div>
+    );
+  }
+  const subjectQuizzes: Record<QuizFilter, QuizItem[]> = {
+    all: subject.quizzes,
+    upcoming: subject.quizzes.filter(quiz => quiz.status === "open" || quiz.status === "locked"),
+    completed: subject.quizzes.filter(quiz => quiz.status === "completed"),
+    overdue: subject.quizzes.filter(quiz => quiz.status === "overdue"),
+  };
+  const visible = [...subjectQuizzes[filter]].sort((a, b) => {
+    if (sortBy === "status") return a.status.localeCompare(b.status);
+    const difference = Date.parse(a.dueDate) - Date.parse(b.dueDate);
+    return sortBy === "newest" ? -difference : difference;
+  });
 
   return (
-    <div className="p-6">
-      {/* Page heading */}
-      <div className="mb-6">
-        <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
-          <span>Quizzes</span>
-          <span>/</span>
-          <span className="text-gray-600">View and manage your quizzes and exams</span>
-        </div>
-        <h1 className="text-2xl font-bold text-gray-900">Quizzes &amp; Exams</h1>
+    <div className="p-4 sm:p-6">
+      <div className="mb-5">
+        <a href="#tab=quizzes" className="inline-block py-2 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">← All quiz subjects</a>
+        <h1 className="text-2xl font-bold text-gray-900">{subject.code} · {subject.title}</h1>
+        <p className="mt-1 text-sm text-gray-600">Quizzes &amp; Exams · {subject.term}</p>
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <button onClick={() => setFilter("all")} className="text-left bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-blue-200 transition-all">
+      <div role="group" aria-label={`${subject.code} quiz summary`} className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <button aria-pressed={filter === "all"} onClick={() => setFilter("all")} className="text-left bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-blue-200 transition-all">
           <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 shrink-0"><IconQuiz /></div>
           <div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Total Quizzes</p>
-            <p className="text-2xl font-extrabold text-gray-900 leading-none">{totalCount}</p>
-            <p className="text-xs text-gray-400 mt-1">Across all courses</p>
+            <p className="text-2xl font-extrabold text-gray-900 leading-none">{subjectQuizzes.all.length}</p>
+            <p className="text-xs text-gray-400 mt-1">{subject.code}</p>
           </div>
         </button>
-        <button onClick={() => setFilter("upcoming")} className="text-left bg-orange-50 rounded-2xl border border-orange-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-orange-300 transition-all">
+        <button aria-pressed={filter === "upcoming"} onClick={() => setFilter("upcoming")} className="text-left bg-orange-50 rounded-2xl border border-orange-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-orange-300 transition-all">
           <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 shrink-0"><IconClock className="w-5 h-5" /></div>
           <div>
             <p className="text-[10px] font-bold text-orange-400 uppercase tracking-wider mb-0.5">Upcoming</p>
-            <p className="text-2xl font-extrabold text-orange-600 leading-none">{upcomingCount}</p>
+            <p className="text-2xl font-extrabold text-orange-600 leading-none">{subjectQuizzes.upcoming.length}</p>
             <p className="text-xs text-orange-400 mt-1">Open or scheduled</p>
           </div>
         </button>
-        <button onClick={() => setFilter("completed")} className="text-left bg-green-50 rounded-2xl border border-green-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-green-300 transition-all">
+        <button aria-pressed={filter === "completed"} onClick={() => setFilter("completed")} className="text-left bg-green-50 rounded-2xl border border-green-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-green-300 transition-all">
           <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center text-green-600 shrink-0"><IconCheckCircle className="w-5 h-5" /></div>
           <div>
             <p className="text-[10px] font-bold text-green-500 uppercase tracking-wider mb-0.5">Completed</p>
-            <p className="text-2xl font-extrabold text-green-700 leading-none">{completedCount}</p>
+            <p className="text-2xl font-extrabold text-green-700 leading-none">{subjectQuizzes.completed.length}</p>
             <p className="text-xs text-green-500 mt-1">Attempts finished</p>
           </div>
         </button>
-        <button onClick={() => setFilter("overdue")} className="text-left bg-red-50 rounded-2xl border border-red-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-red-300 transition-all">
+        <button aria-pressed={filter === "overdue"} onClick={() => setFilter("overdue")} className="text-left bg-red-50 rounded-2xl border border-red-100 shadow-sm p-4 flex items-start gap-3 hover:shadow-md hover:border-red-300 transition-all">
           <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-500 shrink-0"><IconXCircle className="w-5 h-5" /></div>
           <div>
             <p className="text-[10px] font-bold text-red-400 uppercase tracking-wider mb-0.5">Overdue</p>
-            <p className="text-2xl font-extrabold text-red-600 leading-none">{overdueCount}</p>
+            <p className="text-2xl font-extrabold text-red-600 leading-none">{subjectQuizzes.overdue.length}</p>
             <p className="text-xs text-red-400 mt-1">Missed quizzes</p>
           </div>
         </button>
@@ -6430,12 +6690,13 @@ export function QuizzesPage({
       <div className="space-y-4">
         {/* Filter + dropdown row */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto">
               {filterTabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setFilter(tab.id)}
+                  aria-pressed={filter === tab.id}
                   className={`relative px-4 py-3.5 text-sm font-medium whitespace-nowrap transition-colors ${filter === tab.id ? "text-blue-700" : "text-gray-500 hover:text-gray-800"}`}
                 >
                   {tab.label}
@@ -6443,61 +6704,17 @@ export function QuizzesPage({
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2 shrink-0 pl-4">
-              {/* Course filter */}
-              <div className="relative">
-                <button
-                  onClick={() => { setCourseOpen((o) => !o); setSortOpen(false); }}
-                  className="flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5 transition-colors"
-                >
-                  {courseFilter === "all" ? "All Courses" : courseFilter}
-                  <IconChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                </button>
-                {courseOpen && (
-                  <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[280px]">
-                    {quizCourseOptions.map((opt) => (
-                      <button key={opt.value} onClick={() => { setCourseFilter(opt.value); setCourseOpen(false); }}
-                        className={`w-full text-left px-4 py-2.5 text-xs hover:bg-blue-50 transition-colors ${courseFilter === opt.value ? "text-blue-700 font-semibold" : "text-gray-700"}`}>
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {/* Sort */}
-              <div className="relative">
-                <button
-                  onClick={() => { setSortOpen((o) => !o); setCourseOpen(false); }}
-                  className="flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5 transition-colors"
-                >
-                  Sort by: {sortLabel}
-                  <IconChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                </button>
-                {sortOpen && (
-                  <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[140px]">
-                    {sortOptions.map((opt) => (
-                      <button key={opt.value} onClick={() => { setSortBy(opt.value); setSortOpen(false); }}
-                        className={`w-full text-left px-4 py-2.5 text-xs hover:bg-blue-50 transition-colors ${sortBy === opt.value ? "text-blue-700 font-semibold" : "text-gray-700"}`}>
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <label className="flex items-center gap-2 py-2 text-xs text-gray-600">Sort by
+              <select value={sortBy} onChange={event => setSortBy(event.target.value as SortOption)}
+                className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-gray-800">
+                {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
           </div>
         </div>
-
-        {/* Course accordions */}
-        {visibleGroups.map((g, i) => (
-          <QuizAccordion
-            key={g.code}
-            group={g}
-            filter={filter}
-            defaultOpen={i === 0}
-            onSelectQuiz={handleSelectQuiz}
-          />
-        ))}
+        <section aria-label={`${subject.code} quiz list`}>
+          <SubjectQuizList group={subject} visible={visible} onSelectQuiz={handleSelectQuiz} />
+        </section>
       </div>
     </div>
   );
@@ -6577,511 +6794,61 @@ const additionalResources: { title: string; source: string; url: string; desc: s
 
 const codeAndLabResources: { title: string; desc: string; tags: string[]; date: string; url: string }[] = [];
 
-const filterOptions: { id: MaterialFilter; label: string }[] = [
-  { id: "all",               label: "All Courses" },
-  { id: "courseMaterials",   label: "Course Materials" },
-  { id: "recordings",        label: "Class Recordings" },
-  { id: "additionalResources", label: "Additional Resources" },
-  { id: "codeAndLab",        label: "Code & Lab Resources" },
-];
-
-const typeColors: Record<string, string> = {
-  "Course Material":   "bg-emerald-50 text-emerald-700 border-emerald-100",
-  "Presentation":      "bg-indigo-50 text-indigo-600 border-indigo-100",
-  "Class Recording":   "bg-blue-50 text-blue-600 border-blue-100",
-  "YouTube Tutorial":  "bg-orange-50 text-orange-600 border-orange-100",
-  "Documentation":     "bg-orange-50 text-orange-600 border-orange-100",
-  "Lab File":          "bg-emerald-50 text-emerald-700 border-emerald-100",
-  "GitHub Repo":       "bg-gray-100 text-gray-600 border-gray-200",
-  "Document":          "bg-red-50 text-red-600 border-red-100",
-};
-
-const learningMaterialsCourseMap: Record<string, string> = {
-  ICT302: "ICT 302 Information Technology Project 2 Capstone System Implementation Agile",
-  ICT301: "ICT 301 Information Technology Project 1 IT Project Architecture",
-};
-
-function matchesMaterialSearch(searchWords: string[], targetText: string): boolean {
-  if (searchWords.length === 0) return true;
-  const lower = targetText.toLowerCase();
-  return searchWords.every((word) => lower.includes(word));
-}
-
-type StudentMaterialCategory = "Lecture notes" | "Recordings" | "Additional resources" | "Lab materials";
-
-interface StudentMaterial {
-  id: string;
-  title: string;
-  course: string;
-  category: StudentMaterialCategory;
-  fileType: string;
-  description?: string;
-  week?: string;
-  date?: string;
-  size?: string;
-  duration?: string;
-  href?: string;
-}
-
-const materialCourseNames: Record<string, string> = {
-  ICT301: "Information Technology Project 1",
-  ICT302: "Information Technology Project 2",
-};
-
-const enrolledMaterialCourseCodes = new Set(activeCourses.map(({ code }) => code));
-
-function getMaterialWeek(title: string): string | undefined {
-  const match = title.match(/\b(Week|Lab)\s+(\d+)\b/i);
-  return match ? `${match[1][0].toUpperCase()}${match[1].slice(1).toLowerCase()} ${match[2]}` : undefined;
-}
-
-const studentLearningMaterials: StudentMaterial[] = [
-  ...courseMaterials.map((material, index) => ({
-    id: `course-material-${index}`,
-    title: material.name,
-    course: material.course,
-    category: "Lecture notes" as const,
-    fileType: material.type,
-    date: material.date,
-    size: material.size,
-    week: getMaterialWeek(material.name),
-  })),
-  ...classRecordings.map((recording, index) => ({
-    id: `recording-${index}`,
-    title: recording.title,
-    course: recording.course,
-    category: "Recordings" as const,
-    fileType: "Video",
-    date: recording.date,
-    duration: recording.duration,
-    week: getMaterialWeek(recording.title),
-  })),
-  ...additionalResources.map((resource, index) => ({
-    id: `additional-${index}`,
-    title: resource.title,
-    course: resource.title.includes("ICT301") ? "ICT301" : "ICT302",
-    category: "Additional resources" as const,
-    fileType: resource.source === "YouTube" ? "Video" : resource.source === "Web Docs" ? "Website" : resource.source,
-    description: resource.desc,
-    href: resource.url,
-  })),
-  ...codeAndLabResources.map((resource, index) => ({
-    id: `lab-${index}`,
-    title: resource.title,
-    course: resource.title.includes("ICT301") ? "ICT301" : "ICT302",
-    category: "Lab materials" as const,
-    fileType: resource.tags.includes("Jupyter") ? "Jupyter Notebook" : resource.tags.includes("GitHub") ? "GitHub" : "Code",
-    description: resource.desc,
-    href: resource.url,
-    date: resource.date,
-    week: getMaterialWeek(resource.title),
-  })),
-];
-
-function LearningMaterialsPage() {
-  const [courseFilter, setCourseFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const [selectedCourseCode, setSelectedCourseCode] = useState<string | null>(null);
-  const [activeVideo, setActiveVideo] = useState<{ title: string; course: string; date?: string; duration?: string } | null>(null);
-  const [activeMaterial, setActiveMaterial] = useState<{ name: string; course: string; size?: string; date?: string; type?: string } | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const searchWords = useMemo(() => search.trim().toLowerCase().split(/\s+/).filter(Boolean), [search]);
-
-  const filteredMaterials = useMemo(
-    () =>
-      studentLearningMaterials.filter((material) => {
-        if (courseFilter === "enrolled" && !enrolledMaterialCourseCodes.has(material.course)) return false;
-        if (courseFilter !== "all" && courseFilter !== "enrolled" && material.course !== courseFilter) return false;
-        const searchable = `${material.title} ${material.course} ${materialCourseNames[material.course] ?? ""} ${material.category} ${material.fileType} ${material.description ?? ""}`;
-        return matchesMaterialSearch(searchWords, searchable);
-      }),
-    [courseFilter, searchWords]
-  );
-
-  const groupedMaterials = useMemo(() => {
-    const groups = new Map<string, Map<string, Map<StudentMaterialCategory, StudentMaterial[]>>>();
-    filteredMaterials.forEach((material) => {
-      const week = material.week ?? "Other materials";
-      if (!groups.has(material.course)) groups.set(material.course, new Map());
-      const courseWeeks = groups.get(material.course)!;
-      if (!courseWeeks.has(week)) courseWeeks.set(week, new Map());
-      const weekCategories = courseWeeks.get(week)!;
-      if (!weekCategories.has(material.category)) weekCategories.set(material.category, []);
-      weekCategories.get(material.category)!.push(material);
-    });
-    return groups;
-  }, [filteredMaterials]);
-
-  const selectedCourseWeeks = selectedCourseCode ? groupedMaterials.get(selectedCourseCode) : undefined;
-
-  return (
-    <div className="p-4 sm:p-6">
-      {selectedCourseCode ? (
-        <div>
-          <button
-            type="button"
-            onClick={() => setSelectedCourseCode(null)}
-            className="mb-4 rounded-lg px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40 cursor-pointer"
-          >
-            <span aria-hidden="true" className="mr-1">←</span> Back to Learning Materials
-          </button>
-          <div className="mb-5">
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-              {selectedCourseCode} <span className="font-medium text-gray-600 dark:text-gray-300">· {materialCourseNames[selectedCourseCode] ?? selectedCourseCode}</span>
-            </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Browse this course’s materials by week.</p>
-          </div>
-          {selectedCourseWeeks ? (
-            <div className="space-y-3">
-              {Array.from(selectedCourseWeeks, ([week, categories]) => (
-                <details
-                  key={week}
-                  open={searchWords.length > 0}
-                  className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-[#131b2e]"
-                >
-                  <summary className="cursor-pointer list-none px-4 py-4 text-sm font-medium text-gray-800 marker:hidden hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-gray-100 dark:hover:bg-gray-800/50 sm:px-5">
-                    {week}
-                  </summary>
-                  <div className="border-t border-gray-100 px-3 py-3 dark:border-gray-800 sm:px-5">
-                    <div className="space-y-4">
-                      {Array.from(categories, ([category, resources]) => (
-                        <section key={category}>
-                          <h2 className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">{category}</h2>
-                          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                            {resources.map((resource) => (
-                              <li key={resource.id} className="flex items-center justify-between gap-3 py-3">
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{resource.title}</p>
-                                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{resource.fileType}</p>
-                                </div>
-                                {resource.href ? (
-                                  <a
-                                    href={resource.href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                                  >
-                                    Open
-                                  </a>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (resource.category === "Recordings") {
-                                        setActiveVideo({ title: resource.title, course: resource.course, date: resource.date, duration: resource.duration });
-                                      } else {
-                                        setActiveMaterial({ name: resource.title, course: resource.course, size: resource.size, date: resource.date, type: resource.fileType });
-                                      }
-                                    }}
-                                    className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-950/40 cursor-pointer"
-                                  >
-                                    {resource.category === "Lecture notes" || resource.category === "Lab materials" ? "Download" : "Open"}
-                                  </button>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </section>
-                      ))}
-                    </div>
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : (
-            <p className="rounded-xl border border-gray-200 bg-white px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-[#131b2e] dark:text-gray-400">
-              No learning materials match this search.
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="mb-5">
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Learning Materials</h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Browse resources by course and week.</p>
-          </div>
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Search learning materials</span>
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
-              <input
-                type="search"
-                placeholder="Search learning materials"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-[#131b2e] dark:text-gray-100 dark:focus:ring-blue-900"
-              />
-            </label>
-            <label className="sr-only" htmlFor="materials-course-filter">Filter by course</label>
-            <select
-              id="materials-course-filter"
-              value={courseFilter}
-              onChange={(event) => setCourseFilter(event.target.value)}
-              className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-[#131b2e] dark:text-gray-100 dark:focus:ring-blue-900"
-            >
-              <option value="all">All courses</option>
-              <option value="enrolled">Enrolled subjects</option>
-              {Object.entries(materialCourseNames).map(([code, name]) => (
-                <option key={code} value={code}>{code} · {name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-3">
-            {Array.from(groupedMaterials, ([course, weeks]) => {
-              const resourceCount = Array.from(weeks.values()).reduce(
-                (count, categories) => count + Array.from(categories.values()).reduce((total, items) => total + items.length, 0),
-                0
-              );
-              return (
-                <section key={course} aria-label={`${course} ${materialCourseNames[course] ?? course}`} className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-[#131b2e]">
-                  <button
-                    type="button"
-                    aria-label={`Open ${course} learning materials`}
-                    onClick={() => setSelectedCourseCode(course)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left font-semibold text-gray-900 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-gray-100 dark:hover:bg-gray-800/50 sm:px-5 cursor-pointer"
-                  >
-                    <span>{course} <span className="font-normal text-gray-500 dark:text-gray-400">· {materialCourseNames[course] ?? course}</span></span>
-                    <span className="flex shrink-0 items-center gap-2 text-sm font-normal text-gray-500 dark:text-gray-400">
-                      {resourceCount}
-                      <IconChevronRight className="h-4 w-4 text-blue-700 dark:text-blue-300" />
-                    </span>
-                  </button>
-                </section>
-              );
-            })}
-            {filteredMaterials.length === 0 && (
-              <p className="rounded-xl border border-gray-200 bg-white px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-[#131b2e] dark:text-gray-400">
-                No learning materials have been published yet.
-              </p>
-            )}
-          </div>
-        </>
-      )}
-
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-medium animate-fade-in">
-          <IconCheck className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Video Lecture Player Modal */}
-      {activeVideo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4" onClick={() => setActiveVideo(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-scale-in" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2 rounded-xl bg-blue-50 text-blue-600"><IconVideo className="w-5 h-5" /></span>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900">{activeVideo.title}</h3>
-                  <p className="text-xs text-gray-500">{activeVideo.course} · {activeVideo.duration ?? "Lecture Recording"}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveVideo(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Video Canvas Simulation */}
-            <div className="relative bg-black aspect-video flex flex-col items-center justify-center text-white p-6">
-              <div className="w-16 h-16 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center hover:scale-110 transition-transform cursor-pointer shadow-lg mb-3">
-                <IconPlay className="w-7 h-7 text-white ml-1" />
-              </div>
-              <p className="text-xs font-semibold text-gray-300">Recorded Lecture Stream · {activeVideo.course}</p>
-              <span className="text-[11px] text-gray-400 mt-1">High-Definition 1080p · Auto Captions Active</span>
-
-              {/* Player Scrubber & Controls */}
-              <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 flex flex-col gap-2">
-                <div className="w-full bg-white/30 h-1.5 rounded-full overflow-hidden cursor-pointer">
-                  <div className="bg-blue-500 h-full w-2/5 rounded-full" />
-                </div>
-                <div className="flex items-center justify-between text-xs text-gray-300">
-                  <div className="flex items-center gap-3">
-                    <span className="font-semibold text-white">18:24 / 45:00</span>
-                    <span className="px-2 py-0.5 rounded bg-white/20 text-[10px]">1.0x</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => showToast("Captions toggled")} className="hover:text-white text-[11px] cursor-pointer">CC</button>
-                    <button onClick={() => showToast("Switched quality to 1080p HD")} className="hover:text-white text-[11px] cursor-pointer">1080p</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 flex items-center justify-between bg-white text-xs">
-              <div className="text-gray-500">
-                <span>Recorded on {activeVideo.date ?? "Trimester T326"}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => showToast(`Transcript downloaded for ${activeVideo.title}`)}
-                  className="px-3 py-1.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-semibold cursor-pointer"
-                >
-                  Download Transcript
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveVideo(null)}
-                  className="px-4 py-1.5 rounded-xl text-white font-bold cursor-pointer"
-                  style={{ background: "#1a3a9e" }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Material Preview / Download Modal */}
-      {activeMaterial && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setActiveMaterial(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4 animate-scale-in" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <IconFilePdf className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-gray-900 truncate max-w-xs">{activeMaterial.name}</h3>
-                  <p className="text-xs text-gray-400">{activeMaterial.course} · {activeMaterial.size ?? "1.8 MB"}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveMaterial(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 space-y-3 text-xs text-gray-600">
-              <div className="flex justify-between border-b border-gray-200/60 pb-2">
-                <span className="text-gray-500">Document Type:</span>
-                <span className="font-semibold text-gray-800">{activeMaterial.type ?? "Course Slide Handout"}</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-200/60 pb-2">
-                <span className="text-gray-500">Course Unit:</span>
-                <span className="font-semibold text-blue-700">{activeMaterial.course}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500">Publication Date:</span>
-                <span className="font-semibold text-gray-800">{activeMaterial.date ?? "Aug 2026"}</span>
-              </div>
-              <p className="text-gray-500 leading-relaxed pt-1">
-                Official learning resource verified by the School of Information Technology. Fully compliant with unit learning requirements.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveMaterial(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  showToast(`Downloaded ${activeMaterial.name}!`);
-                  setActiveMaterial(null);
-                }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all flex items-center gap-1.5 cursor-pointer"
-                style={{ background: "#1a3a9e" }}
-              >
-                <IconDownload className="w-3.5 h-3.5" />
-                <span>Download Document</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── My Courses Page ───────────────────────────────────────────────────────────
 function MyCoursesPage({
   setOpenCourse,
-  setActiveNav,
   courses,
-  stats,
+  announcements,
   theme,
+  loading,
+  loadError,
 }: {
   setOpenCourse: (c: ActiveCourse) => void;
-  setActiveNav: (id: string) => void;
   courses?: ActiveCourse[];
-  stats?: StudentDashboardStats;
+  announcements?: StudentAnnouncementItem[];
   theme?: "Light" | "Dark";
+  loading: boolean;
+  loadError?: string;
 }) {
-  const displayCourses = courses && courses.length > 0 ? courses : [...activeCourses, ...completedCourses];
+  const active = (courses ?? []).filter((course) => course.status !== "Completed");
+  const completed = (courses ?? []).filter((course) => course.status === "Completed");
+  const courseList = (items: ActiveCourse[]) => items.length ? (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {items.map((course) => (
+        <ActiveCourseCard key={`${course.code}-${course.term}`} {...course} theme={theme} onOpen={() => setOpenCourse(course)} />
+      ))}
+    </div>
+  ) : <p role={loading ? "status" : undefined} className="rounded-xl border border-dashed border-gray-300 px-4 py-6 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">{loading ? "Loading your courses…" : "No courses in this period."}</p>;
+
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-5">My Courses</h1>
-
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-        <button className="text-left h-full" onClick={() => setActiveNav("courses")}>
-          <StatCard title="My Courses" icon={<IconBook />} bigNum="2" bigLabel="My Courses"
-            rows={[{ color: "text-blue-600 dark:text-blue-400", label: "Active", value: 1 }, { color: "text-green-600 dark:text-green-400", label: "Completed", value: 1 }]} />
-        </button>
-        <button className="text-left h-full" onClick={() => setActiveNav("assignments")}>
-          <StatCard title="Assignments" icon={<IconAssignment />} bigNum="2" bigLabel="Assignments"
-            rows={[{ color: "text-orange-500 dark:text-orange-400", label: "Due", value: 2 }, { color: "text-green-600 dark:text-green-400", label: "Submitted", value: 0 }]} />
-        </button>
-        <button className="text-left h-full" onClick={() => setActiveNav("quizzes")}>
-          <StatCard title="Quizzes" icon={<IconQuiz />} bigNum="1" bigLabel="Quizzes"
-            rows={[{ color: "text-blue-600 dark:text-blue-400", label: "Upcoming", value: 1 }, { color: "text-green-600 dark:text-green-400", label: "Finished", value: 2 }]} />
-        </button>
-        <button className="text-left h-full" onClick={() => setActiveNav("materials")}>
-          <StatCard title="Learning Materials" icon={<IconFolder />} bigNum={String(courseMaterials.length + classRecordings.length + additionalResources.length + codeAndLabResources.length)} bigLabel="Resources"
-            rows={[{ color: "text-blue-600 dark:text-blue-400", label: "Resources", value: courseMaterials.length + classRecordings.length + additionalResources.length + codeAndLabResources.length }, { color: "text-gray-400 dark:text-gray-400", label: "New", value: 0 }]} />
-        </button>
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:p-7">
+      <div className="mb-6 border-b border-gray-200 pb-3 dark:border-gray-700">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">My Courses</h1>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Your current and completed subjects.</p>
       </div>
-
-      {/* Announcement */}
-      <div className="mb-6"><AnnouncementBanner onClick={() => setActiveNav("announcements")} /></div>
-
-      {/* Courses */}
-      <div>
-          <h2 className="text-base font-bold text-gray-800 dark:text-white mb-4">My Enrolled Courses (3/5)</h2>
-          <div className="bg-gray-50 dark:bg-[#0f172a] rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden" style={{ maxHeight: "70vh" }}>
-            <div className="overflow-y-auto h-full" style={{ maxHeight: "70vh" }}>
-              <div className="sticky top-0 z-10 bg-white/90 dark:bg-[#162038]/95 backdrop-blur-sm px-4 py-2.5 border-b border-gray-200 dark:border-gray-800 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-                <span className="text-xs font-bold text-gray-600 dark:text-gray-200 uppercase tracking-wider">Active Courses (3)</span>
-              </div>
-              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 border-b border-gray-200 dark:border-gray-800">
-                {displayCourses.map((c) => (
-                  <ActiveCourseCard key={c.code} {...c} theme={theme} onOpen={() => setOpenCourse(c)} />
-                ))}
-              </div>
-              <div className="sticky top-0 z-10 bg-white/90 dark:bg-[#162038]/95 backdrop-blur-sm px-4 py-2.5 border-b border-gray-200 dark:border-gray-800 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />
-                <span className="text-xs font-bold text-gray-600 dark:text-gray-200 uppercase tracking-wider">Completed Courses (2)</span>
-              </div>
-              <div className="p-4 space-y-2">
-                {completedCourses.map((c) => (
-                  <CompletedCourseRow key={c.code} course={c} onOpen={() => setOpenCourse(c)} />
-                ))}
-              </div>
-            </div>
-          </div>
-      </div>
+      {loadError && <p role="alert" className="mb-4 text-sm text-rose-700 dark:text-rose-300">{loadError}</p>}
+      <section aria-labelledby="current-courses-heading">
+        <h2 id="current-courses-heading" className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">Current period</h2>
+        {courseList(active)}
+      </section>
+      <section aria-labelledby="completed-courses-heading" className="mt-7">
+        <h2 id="completed-courses-heading" className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">Completed periods</h2>
+        {courseList(completed)}
+      </section>
+      {announcements?.length ? (
+        <section aria-labelledby="course-announcements-heading" className="mt-8">
+          <h2 id="course-announcements-heading" className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">Recent announcements</h2>
+          <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white dark:divide-gray-700 dark:border-gray-700 dark:bg-[#131b2e]">
+            {announcements.slice(0, 3).map((announcement) => (
+              <li key={announcement.id} className="px-4 py-3">
+                <p className="font-medium text-gray-900 dark:text-white">{announcement.title}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-gray-600 dark:text-gray-300">{announcement.body}</p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{announcement.courseCode ? `${announcement.courseCode} · ` : ""}{announcement.publishedAt}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -7414,115 +7181,114 @@ function DashboardPage({
   deadlines: customDeadlines,
   serverTime,
   theme,
+  program,
+  loadError,
 }: {
   setActiveNav: (id: string) => void;
   setOpenCourse: (c: ActiveCourse) => void;
   userName: string;
-  courses?: ActiveCourse[];
+  courses: ActiveCourse[];
   stats?: StudentDashboardStats;
   deadlines?: StudentDeadlineItem[];
   serverTime?: ServerTimeInfo;
   theme?: "Light" | "Dark";
+  program?: string | null;
+  loadError?: string;
 }) {
   const firstName = userName.split(" ")[0];
 
   const quickNav = [
-    { id: "courses",     label: "My Courses",        icon: <IconBook />,       note: stats ? `${stats.enrolledCoursesCount} active this trimester` : "1 active this trimester" },
-    { id: "assignments", label: "Assignments",        icon: <IconAssignment />, note: stats ? `${stats.assignmentsDueCount} due soon` : "2 due soon" },
-    { id: "quizzes",     label: "Quizzes",            icon: <IconQuiz />,       note: stats ? `${stats.quizzesUpcomingCount} upcoming` : "1 upcoming" },
-    { id: "materials",   label: "Learning Materials", icon: <IconFolder />,     note: stats ? `${stats.learningMaterialsCount} resources available` : "0 resources available" },
+    { id: "courses",     label: "My Courses",         icon: <IconBook />,       note: stats ? `${stats.enrolledCoursesCount} active` : "Browse your subjects" },
+    { id: "assignments", label: "Assessments",        icon: <IconAssignment />, note: stats ? `${stats.assignmentsDueCount} upcoming` : "View assessments" },
+    { id: "quizzes",     label: "Quizzes",             icon: <IconQuiz />,       note: stats ? `${stats.quizzesUpcomingCount} upcoming` : "View quizzes" },
+    { id: "materials",   label: "Learning Materials", icon: <IconFolder />,     note: stats ? `${stats.learningMaterialsCount} resources` : "Browse course resources" },
   ];
 
-  const defaultDeadlines = [
-    { name: "Assessment 1: WPR Week 3 (Architecture & DB)", course: "ICT302", fullCourse: "Information Technology Project 2", due: "Due 15 Nov 2026", urgent: true },
-    { name: "Assessment 2: Final Report & Activity Log", course: "ICT302", fullCourse: "Information Technology Project 2", due: "Due 24 Jan 2027", urgent: false },
-    { name: "Assessment 3: Defense & Demo", course: "ICT302", fullCourse: "Information Technology Project 2", due: "Due 29 Jan 2027", urgent: false },
-    { name: "Milestone 3: Final Defense", course: "ICT301", fullCourse: "Information Technology Project 1", due: "Completed (HD)", urgent: false },
-  ];
-
-  const deadlines = customDeadlines && customDeadlines.length > 0
-    ? customDeadlines.map((d) => ({
-        name: d.title,
-        course: d.courseCode,
-        fullCourse: d.courseTitle,
-        due: d.dueDate,
-        urgent: d.isUrgent,
-      }))
-    : defaultDeadlines;
-
-  const displayCourses = courses && courses.length > 0 ? courses : [...activeCourses, ...completedCourses];
+  const deadlines = customDeadlines ?? [];
+  const currentTerm = courses.find((course) => course.status !== "Completed")?.term;
 
   return (
-    <div className="p-7">
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:p-7">
 
       {/* ── Row 1: Welcome + trimester info ── */}
-      <div className="flex items-end justify-between mb-7">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Welcome to EduFlex, {firstName}!</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Bachelor of Information Technology — Trimester T326</p>
+          <h1 className="mb-1 text-2xl font-bold text-gray-900 dark:text-white">Welcome to EduFlex, {firstName}!</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400">{program || "Student portal"}{currentTerm ? ` · ${currentTerm}` : ""}</p>
         </div>
         <NeonLiveClock serverTime={serverTime} />
       </div>
 
       {/* ── Row 2: Four nav cards, full width ── */}
-      <div className="grid grid-cols-4 gap-5 mb-7">
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {quickNav.map((item) => (
           <button
             key={item.id}
             onClick={() => setActiveNav(item.id)}
-            className="bg-white dark:bg-[#131b2e] rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow-md hover:border-blue-200 dark:hover:border-blue-700/60 transition-all p-5 text-left group"
+            className="group min-h-24 rounded-xl border border-gray-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-800 dark:bg-[#131b2e] dark:hover:border-blue-700/60"
           >
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 group-hover:bg-blue-100 dark:group-hover:bg-blue-900/50 transition-colors shrink-0">
+            <span className="mb-2 flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600 transition-colors group-hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400 dark:group-hover:bg-blue-900/50">
                 {item.icon}
-              </div>
-              <p className="text-sm font-semibold text-gray-800">{item.label}</p>
-            </div>
-            <p className="text-xs text-gray-400">{item.note}</p>
+              </span>
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{item.label}</span>
+            </span>
+            <span className="block text-xs text-gray-500 dark:text-gray-400">{item.note}</span>
           </button>
         ))}
       </div>
 
-      {/* ── Row 3: Announcements, full width ── */}
-      <div className="mb-7">
-        <AnnouncementBanner onClick={() => setActiveNav("announcements")} />
-      </div>
+      {deadlines.length > 0 && (
+        <section aria-labelledby="academic-deadlines-heading" className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-[#131b2e]">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 id="academic-deadlines-heading" className="text-base font-semibold text-gray-900 dark:text-white">Academic deadlines</h2>
+            <button type="button" onClick={() => setActiveNav("assignments")} className="min-h-10 rounded-md px-2 text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-blue-300">View assessments</button>
+          </div>
+          <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+            {deadlines.slice(0, 3).map((deadline) => (
+              <li key={`${deadline.type}-${deadline.id}`}>
+                <a href={deadline.path} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:text-blue-300">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-gray-900 dark:text-gray-100">{deadline.title}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">{deadline.courseCode} · {deadline.type === "quiz" ? "Quiz" : "Assessment"}</span>
+                  </span>
+                  <span className={`shrink-0 text-xs font-medium ${deadline.isOverdue ? "text-rose-700 dark:text-rose-300" : deadline.isUrgent ? "text-amber-700 dark:text-amber-300" : "text-gray-600 dark:text-gray-300"}`}>
+                    {deadline.isOverdue ? `Overdue · ${deadline.dueDate}` : `Due ${deadline.dueDate}`}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      {/* ── Row 4: Enrolled courses, full width ── */}
-      <div className="bg-white dark:bg-[#131b2e] rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-6">
-        <div className="flex items-center justify-between mb-5">
-          <button onClick={() => setActiveNav("courses")} className="text-base font-bold text-gray-800 hover:text-blue-700 transition-colors">Enrolled Courses</button>
-          <button onClick={() => setActiveNav("courses")} className="text-xs font-medium text-blue-600 hover:underline">View All</button>
+      <section aria-labelledby="enrolled-courses-heading" className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-[#131b2e] sm:p-5">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="enrolled-courses-heading" className="text-base font-semibold text-gray-900 dark:text-white">Enrolled courses</h2>
+          <button type="button" onClick={() => setActiveNav("courses")} className="min-h-10 rounded-md px-2 text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600 dark:text-blue-300">View all</button>
         </div>
-        <div className="divide-y divide-gray-100">
-          {displayCourses.map((c) => (
+        {loadError && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">{loadError}</p>}
+        {!loadError && courses.length === 0 && <p role="status" className="py-4 text-sm text-gray-500 dark:text-gray-400">{stats ? "No current or completed courses are available." : "Loading your courses…"}</p>}
+        <div className="divide-y divide-gray-100 dark:divide-gray-700">
+          {courses.map((c) => (
             <button
-              key={c.code}
+              key={`${c.code}-${c.term}`}
+              type="button"
               onClick={() => { setOpenCourse(c); setActiveNav("courses"); }}
-              className="w-full flex items-center gap-5 py-4 first:pt-0 last:pb-0 text-left hover:bg-blue-50/50 rounded-xl px-2 -mx-2 transition-colors"
+              className="flex min-h-16 w-full items-center gap-3 px-2 py-3 text-left transition hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:bg-blue-950/30 sm:gap-4"
             >
-              <div
-                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: c.bgColor }}
-              >
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg" style={{ background: c.bgColor }}>
                 {c.svgIcon(c.accentColor)}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline justify-between gap-3 mb-2">
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mr-2">{c.code}</span>
-                    <span className="text-sm font-semibold text-gray-800">{c.title}</span>
-                    <span className="text-xs text-gray-400 ml-2">{c.term}</span>
-                  </div>
-                  <span className="text-sm font-bold shrink-0" style={{ color: c.accentColor }}>{c.pct}%</span>
-                </div>
-                <ProgressBar pct={c.pct} color={c.accentColor} />
-                <p className="text-xs text-gray-400 mt-1.5">{c.school}</p>
-              </div>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-semibold text-gray-900 dark:text-gray-100">{c.code} · {c.title}</span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">{c.term} · {c.school} · {c.status}</span>
+              </span>
+              <IconChevronRight />
             </button>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -7553,7 +7319,11 @@ function getCategoryIcon(cat: string) {
   }
 }
 
-function buildStudentSearchCatalog(): StudentSearchItem[] {
+function buildStudentSearchCatalog(
+  courses: ActiveCourse[] = [],
+  quizGroups: QuizCourseGroup[] = [],
+  deadlines: StudentDeadlineItem[] = [],
+): StudentSearchItem[] {
   const items: StudentSearchItem[] = [
     // ── Pages ──
     {
@@ -7583,13 +7353,13 @@ function buildStudentSearchCatalog(): StudentSearchItem[] {
     {
       id: "page-assignments",
       category: "Page",
-      title: "Assignments",
+      title: "Assessments",
       subtitle: "Course tasks & submissions",
-      description: "Track assignment due dates, submission statuses, and rubric requirements.",
+      description: "Track assessment due dates, submission statuses, and rubric requirements.",
       badgeBg: "bg-purple-50",
       badgeText: "text-purple-700",
       nav: "assignments",
-      navLabel: "Assignments",
+      navLabel: "Assessments",
       keywords: ["tasks", "homework", "assessments", "submissions", "due soon"],
     },
     {
@@ -7690,12 +7460,12 @@ function buildStudentSearchCatalog(): StudentSearchItem[] {
     },
 
     // ── Active Courses ──
-    ...activeCourses.map((c) => ({
+    ...courses.filter((course) => course.status !== "Completed").map((c) => ({
       id: `course-${c.code}`,
       category: "Course" as const,
       title: `${c.code} – ${c.title}`,
-      subtitle: `${c.term} · ${c.school} · ${c.pct}% complete`,
-      description: `Active enrolled course in ${c.school}. Term ${c.term}. Progress is currently ${c.pct}%.`,
+      subtitle: `${c.term} · ${c.school} · Active`,
+      description: `Active enrolled subject in ${c.school}. Term ${c.term}.`,
       badgeBg: "bg-blue-50",
       badgeText: "text-blue-700",
       nav: "courses",
@@ -7705,7 +7475,7 @@ function buildStudentSearchCatalog(): StudentSearchItem[] {
     })),
 
     // ── Completed Courses ──
-    ...completedCourses.map((c) => ({
+    ...courses.filter((course) => course.status === "Completed").map((c) => ({
       id: `course-completed-${c.code}`,
       category: "Course" as const,
       title: `${c.code} – ${c.title}`,
@@ -7720,23 +7490,21 @@ function buildStudentSearchCatalog(): StudentSearchItem[] {
     })),
 
     // ── Assignments ──
-    ...courseGroups.flatMap((g) =>
-      g.assignments.map((a) => ({
-        id: `assign-${a.id}`,
+    ...deadlines.filter((deadline) => deadline.type === "assignment").map((deadline) => ({
+        id: `assign-${deadline.id}`,
         category: "Assignment" as const,
-        title: a.name,
-        subtitle: `${g.code} (${g.title}) · Due ${a.dueDate} · ${assignmentStatuses[a.status]?.label ?? a.status}`,
-        description: `${a.description} Due on ${a.dueDate} for ${g.code} ${g.title}.`,
+        title: deadline.title,
+        subtitle: `${deadline.courseCode} (${deadline.courseTitle}) · Due ${deadline.dueDate}${deadline.isOverdue ? " · Overdue" : ""}`,
+        description: `${deadline.title} for ${deadline.courseCode} ${deadline.courseTitle}.`,
         badgeBg: "bg-purple-50",
         badgeText: "text-purple-700",
         nav: "assignments",
         navLabel: "Assignments",
-        keywords: [a.name, g.code, g.title, a.dueDate, a.status, "assignment", "task", a.description],
-      }))
-    ),
+        keywords: [deadline.title, deadline.courseCode, deadline.courseTitle, deadline.dueDate, "assessment", "submission", "task"],
+      })),
 
     // ── Quizzes ──
-    ...quizCourseGroups.flatMap((g) =>
+    ...quizGroups.flatMap((g) =>
       g.quizzes.map((q) => ({
         id: `quiz-${q.id}`,
         category: "Quiz" as const,
@@ -8205,10 +7973,12 @@ function CourseOverviewPage({
   course,
   onBack,
   setActiveNav,
+  quizGroups,
 }: {
   course: ActiveCourse;
   onBack: () => void;
   setActiveNav: (nav: string) => void;
+  quizGroups: QuizCourseGroup[];
 }) {
   const [activeTab, setActiveTab] = useState<CourseTab>("overview");
   const [materialsFilter, setMaterialsFilter] = useState<"all" | "slides" | "recordings" | "code">("all");
@@ -8221,8 +7991,8 @@ function CourseOverviewPage({
   const [selectedQuiz, setSelectedQuiz] = useState<QuizItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const isCompleted = course.status === "Completed" || course.pct === 100;
-  const completionDate = course.completionDate ?? "June 25, 2026";
+  const isCompleted = course.status === "Completed";
+  const completionDate = course.completionDate ?? "Not recorded";
 
   // Local assignments state so student can submit and see changes in mock UI
   const initialAssignments = useMemo(() => {
@@ -8240,10 +8010,8 @@ function CourseOverviewPage({
   }, [course.code, initialAssignments]);
 
   const courseQuizzes = useMemo(() => {
-    const existing = quizCourseGroups.find((g) => g.code === course.code)?.quizzes ?? [];
-    if (existing.length > 0) return existing;
-    return [];
-  }, [course.code]);
+    return quizGroups.find((group) => group.code === course.code)?.quizzes ?? [];
+  }, [course.code, quizGroups]);
 
   const courseMaterialsList = useMemo(() => {
     return courseMaterials.filter((m) => m.course === course.code);
@@ -8410,34 +8178,8 @@ function CourseOverviewPage({
               )}
               <span className="flex items-center gap-1.5 text-gray-400">
                 <IconCalendar />
-                {course.year ? `Trimester ${course.term} ${course.year}` : "Trimester T3 2026"}
+                {course.term}
               </span>
-            </div>
-          </div>
-
-          {/* Progress Card */}
-          <div className="lg:w-80 bg-gray-50 border border-gray-200/80 rounded-xl p-4 shrink-0">
-            <div className="flex items-center justify-between text-xs font-semibold text-gray-600 mb-2">
-              <span>{isCompleted ? "Course Completion" : "Overall Course Completion"}</span>
-              <span className="font-bold text-sm" style={{ color: isCompleted ? "#16a34a" : course.accentColor }}>
-                {isCompleted ? "100%" : `${course.pct}%`}
-              </span>
-            </div>
-            <ProgressBar pct={isCompleted ? 100 : course.pct} color={isCompleted ? "#16a34a" : course.accentColor} />
-            <div className="flex items-center justify-between mt-2.5 text-[11px] font-medium">
-              {isCompleted ? (
-                <>
-                  <span className="text-green-700 font-bold flex items-center gap-1">
-                    <IconCheck className="w-3 h-3" /> Status: Completed
-                  </span>
-                  <span className="text-gray-500 font-semibold">{completionDate}</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-gray-500">Status: {course.pct >= 70 ? "On Track" : course.pct >= 40 ? "Progressing" : "Attention"}</span>
-                  <span className="text-gray-400">Target: 100%</span>
-                </>
-              )}
             </div>
           </div>
         </div>
@@ -8486,20 +8228,20 @@ function CourseOverviewPage({
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <h2 className="text-lg font-bold text-gray-900">Course Successfully Completed</h2>
+                      <h2 className="text-lg font-bold text-gray-900">Course completed</h2>
                       <span className="text-[11px] font-bold text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full border border-green-200">
-                        Completed · 100% Complete
+                        Completed
                       </span>
                     </div>
                     <p className="text-xs text-gray-500">
-                      Officially finalized and archived in academic record · Completed on <strong className="text-gray-800 font-semibold">{completionDate}</strong>
+                      Completion date: <strong className="text-gray-800 font-semibold">{completionDate}</strong>
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <div className="text-right">
                     <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">Final Standing</p>
-                    <p className="text-base font-extrabold text-green-700">{course.grade ?? "High Distinction (HD)"}</p>
+                    <p className="text-base font-extrabold text-green-700">{course.grade ?? "Not released"}</p>
                   </div>
                 </div>
               </div>
@@ -8513,16 +8255,12 @@ function CourseOverviewPage({
                   </span>
                 </div>
                 <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                  <span className="text-[11px] text-gray-400 font-medium block">Course Progress</span>
-                  <span className="text-sm font-bold text-gray-900 mt-0.5 block">100% Complete</span>
-                </div>
-                <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                   <span className="text-[11px] text-gray-400 font-medium block">Completion Date</span>
                   <span className="text-sm font-bold text-gray-900 mt-0.5 block">{completionDate}</span>
                 </div>
                 <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                  <span className="text-[11px] text-gray-400 font-medium block">Academic Credit</span>
-                  <span className="text-sm font-bold text-blue-700 mt-0.5 block">6.0 Credits Earned</span>
+                  <span className="text-[11px] text-gray-400 font-medium block">Final score</span>
+                  <span className="text-sm font-bold text-blue-700 mt-0.5 block">{course.finalScore ?? "Not released"}</span>
                 </div>
               </div>
             </div>
@@ -9495,11 +9233,11 @@ function CourseOverviewPage({
               <div className="flex items-baseline gap-2 mt-2">
                 <span className="text-3xl font-bold text-blue-700">
                   {isCompleted
-                    ? (course.grade ?? "High Distinction (HD)")
+                    ? (course.grade ?? "Not released")
                     : (courseGrades.find(g => g.grade !== "—")?.grade ?? "In Review")}
                 </span>
                 <span className="text-xs text-emerald-600 font-semibold">
-                  {isCompleted ? "Academic Distinction" : "Satisfactory Standing"}
+                  {isCompleted ? "Final result" : "Current standing"}
                 </span>
               </div>
               <p className="text-[11px] text-gray-400 mt-2">
@@ -9858,15 +9596,16 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!hasRestoredTabRef.current) {
-      hasRestoredTabRef.current = true;
       const hash = window.location.hash;
       if (hash.startsWith("#tab=")) {
         const savedTab = hash.slice(5).split("/")[0];
-        if (savedTab && savedTab !== "dashboard") {
-          setActiveNav(savedTab === "course-detail" ? "courses" : savedTab);
+        const initialTab = savedTab === "course-detail" ? "courses" : savedTab;
+        if (initialTab && initialTab !== activeNav) {
+          setActiveNav(initialTab);
           return;
         }
       }
+      hasRestoredTabRef.current = true;
     }
     const targetHash = activeNav === "dashboard" ? "" : `#tab=${activeNav}`;
     const targetUrl = window.location.pathname + window.location.search + targetHash;
@@ -9886,7 +9625,9 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
   const [selectedCourse, setSelectedCourse] = useState<ActiveCourse | null>(null);
   const [searchQuery, setSearchQuery]     = useState("");
   const [executedSearchQuery, setExecutedSearchQuery] = useState("");
-  const [studentQuizGroups, setStudentQuizGroups] = useState<QuizCourseGroup[]>(quizCourseGroups);
+  const [studentQuizGroups, setStudentQuizGroups] = useState<QuizCourseGroup[]>([]);
+  const [quizLoading, setQuizLoading] = useState(true);
+  const [quizLoadError, setQuizLoadError] = useState<string | undefined>();
 
   const handleUpdateQuiz = (courseCode: string, quizId: string, updates: Partial<QuizItem>) => {
     setStudentQuizGroups((prev) =>
@@ -9911,7 +9652,74 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
   const userInitials = getInitials(userName);
 
   const [dashboardData, setDashboardData] = useState<StudentDashboardResponse | null>(null);
-  const [liveCourses, setLiveCourses] = useState<ActiveCourse[]>(activeCourses);
+  const [liveCourses, setLiveCourses] = useState<ActiveCourse[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    getStudentQuizzes()
+      .then((response) => {
+        if (!isMounted) return;
+        if (!response.success) {
+          setQuizLoadError(response.error);
+          return;
+        }
+        const byCode = new Map<string, QuizCourseGroup>();
+        for (const course of response.courses) {
+          const current = byCode.get(course.code);
+          const quizzes = course.quizzes.map((quiz): QuizItem => {
+            const latestAttemptFinished = quiz.attemptStatus === "SUBMITTED";
+            const isUnavailable = Boolean(quiz.availableFrom && Date.parse(quiz.availableFrom) > Date.now());
+            const isPastDeadline = Date.parse(quiz.dueDate) < Date.now();
+            const status: QuizStatus = latestAttemptFinished ? "completed"
+              : isUnavailable ? "locked"
+              : quiz.attemptsUsed >= quiz.attemptsAllowed ? "locked"
+              : isPastDeadline ? "overdue" : "open";
+            return {
+              id: quiz.id,
+              name: quiz.title,
+              description: quiz.description,
+              dueDate: new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }).format(new Date(quiz.dueDate)),
+              status,
+              timeLimit: `${quiz.timeLimitMins} Mins`,
+              questions: quiz.questionCount,
+              weight: `${quiz.weightPct}%`,
+              score: quiz.score === null ? undefined : `${quiz.score}/${quiz.maxScore}`,
+              percentage: quiz.percentage === null ? undefined : `${quiz.percentage}%`,
+              dateTaken: quiz.submittedAt ? new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }).format(new Date(quiz.submittedAt)) : undefined,
+              attemptsAllowed: quiz.attemptsAllowed,
+              attemptsUsed: quiz.attemptsUsed,
+              feedback: quiz.feedback ?? undefined,
+              availableDate: quiz.availableFrom
+                ? new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }).format(new Date(quiz.availableFrom))
+                : undefined,
+            };
+          });
+          if (current) {
+            current.quizzes = [...current.quizzes, ...quizzes.filter((quiz) => !current.quizzes.some((item) => item.id === quiz.id))];
+            if (course.status === "Active") {
+              current.status = "Active";
+              current.term = course.term;
+            }
+          } else {
+            byCode.set(course.code, {
+              code: course.code,
+              title: course.title,
+              term: course.term,
+              iconColor: course.iconColor,
+              status: course.status,
+              quizzes,
+            });
+          }
+        }
+        setStudentQuizGroups([...byCode.values()]);
+      })
+      .catch((error) => {
+        console.error("[StudentDashboard] Failed to load quizzes:", error);
+        if (isMounted) setQuizLoadError("Your quizzes could not be loaded.");
+      })
+      .finally(() => { if (isMounted) setQuizLoading(false); });
+    return () => { isMounted = false; };
+  }, []);
 
   useEffect(() => {
     const sessionUser = getSessionUser();
@@ -9941,15 +9749,11 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
 
     let isMounted = true;
 
-    // Background auto-sync seed to ensure remote database contains strictly ICT301 & ICT302
-    if (typeof window !== "undefined") {
-      fetch("/api/seed").catch(() => {});
-    }
-
     getStudentDashboardData()
       .then((res) => {
-        if (!isMounted || !res.success) return;
+        if (!isMounted) return;
         setDashboardData(res);
+        if (!res.success) return;
         if (res.student?.name) {
           setUserName(res.student.name);
         }
@@ -9965,48 +9769,39 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
             setStudentNumber(idPart);
           }
         }
-        if (res.courses && res.courses.length > 0) {
-          const allowedCodes = new Set(["ICT301", "ICT302"]);
-          const filteredCourses = res.courses.filter((c) => allowedCodes.has(c.code.toUpperCase()));
-          if (filteredCourses.length > 0) {
-            const mapped: ActiveCourse[] = filteredCourses.map((c) => {
-              const is301 = c.code.toUpperCase() === "ICT301";
-              const fallback = (is301 ? completedCourses : activeCourses).find(
-                (ac) => ac.code.toUpperCase() === c.code.toUpperCase()
-              );
-              const isCompleted = is301 || c.status === "Completed" || c.progressPct >= 100;
-              return {
-                code: c.code,
-                title: c.title,
-                term: is301 ? "T2 2026" : "T3 2026",
-                school: c.faculty,
-                pct: isCompleted ? 100 : c.progressPct,
-                bgColor: c.bgColor || fallback?.bgColor || (isCompleted ? "#f0fdf4" : "#eff6ff"),
-                accentColor: c.iconColor || fallback?.accentColor || (isCompleted ? "#16a34a" : "#2563eb"),
-                instructor: c.instructorName,
-                status: isCompleted ? "Completed" : "Active",
-                svgIcon:
-                  fallback?.svgIcon ||
-                  ((col) => (
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke={col}
-                      strokeWidth="1.8"
-                      className="w-7 h-7"
-                    >
-                      <rect x="3" y="3" width="18" height="18" rx="2" />
-                      <path d="M8 12h8M12 8v8" />
-                    </svg>
-                  )),
-              };
-            });
-            setLiveCourses(mapped);
-          }
-        }
+        const mapped: ActiveCourse[] = (res.courses ?? []).map((c) => {
+          const fallback = [...activeCourses, ...completedCourses].find(
+            (ac) => ac.code.toUpperCase() === c.code.toUpperCase()
+          );
+          return {
+            code: c.code,
+            title: c.title,
+            term: c.term,
+            school: c.faculty,
+            pct: c.progressPct,
+            bgColor: c.bgColor || "#eff6ff",
+            accentColor: c.iconColor || "#2563eb",
+            instructor: c.instructorName,
+            status: c.status,
+            year: String(c.academicYear),
+            grade: c.finalGrade ?? undefined,
+            finalScore: c.finalScore === null ? undefined : `${c.finalScore}%`,
+            completionDate: c.completedAt
+              ? new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(c.completedAt))
+              : undefined,
+            svgIcon: fallback?.svgIcon || ((col) => (
+              <svg viewBox="0 0 24 24" fill="none" stroke={col} strokeWidth="1.8" className="h-7 w-7">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M8 12h8M12 8v8" />
+              </svg>
+            )),
+          };
+        });
+        setLiveCourses(mapped);
       })
       .catch((err) => {
-        console.warn("[StudentDashboard] Using cached student portal state:", err);
+        console.error("[StudentDashboard] Failed to load student portal data:", err);
+        if (isMounted) setDashboardData({ success: false, error: "Your student portal data could not be loaded." });
       });
 
     return () => {
@@ -10038,7 +9833,10 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
   const sidebarPx = collapsed ? "64px" : "224px";
   const effectiveSidebarW = isMobile ? "0px" : sidebarPx;
 
-  const allSearchItems = useMemo(() => buildStudentSearchCatalog(), []);
+  const allSearchItems = useMemo(
+    () => buildStudentSearchCatalog(liveCourses, studentQuizGroups, dashboardData?.deadlines ?? []),
+    [liveCourses, studentQuizGroups, dashboardData?.deadlines],
+  );
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -10070,6 +9868,9 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
       <Sidebar
         active={activeNav === "course-detail" ? "courses" : activeNav}
         setActive={(nav) => {
+          if (nav === "quizzes" && window.location.hash.startsWith("#tab=quizzes/")) {
+            window.location.hash = "#tab=quizzes";
+          }
           if (nav !== "course-detail") {
             setSelectedCourse(null);
           }
@@ -10117,20 +9918,24 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
               deadlines={dashboardData?.deadlines}
               serverTime={dashboardData?.serverTime}
               theme={theme}
+              program={dashboardData?.student?.program}
+              loadError={dashboardData && !dashboardData.success ? dashboardData.error : undefined}
             />
           )}
           {activeNav === "courses" && (
             <MyCoursesPage
               setOpenCourse={setOpenCourse}
-              setActiveNav={setActiveNav}
               courses={liveCourses}
-              stats={dashboardData?.stats}
+              announcements={dashboardData?.announcements}
               theme={theme}
+              loading={!dashboardData}
+              loadError={dashboardData && !dashboardData.success ? dashboardData.error : undefined}
             />
           )}
           {activeNav === "course-detail" && selectedCourse && (
             <CourseOverviewPage
               course={selectedCourse}
+              quizGroups={studentQuizGroups}
               onBack={() => {
                 setSelectedCourse(null);
                 setActiveNav("courses");
@@ -10138,8 +9943,8 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
               setActiveNav={setActiveNav}
             />
           )}
-          {activeNav === "assignments" && <AssignmentsPage />}
-          {activeNav === "quizzes" && <QuizzesPage groups={studentQuizGroups} onUpdateQuiz={handleUpdateQuiz} />}
+          {activeNav === "assignments" && <StudentAssessmentsWorkspace courses={liveCourses} />}
+          {activeNav === "quizzes" && <QuizzesPage groups={studentQuizGroups} onUpdateQuiz={handleUpdateQuiz} loading={quizLoading} error={quizLoadError} />}
           {activeNav === "materials" && <LearningMaterialsPage />}
           {activeNav === "grades" && <GradesPage />}
           {activeNav === "calendar" && <CalendarPage />}

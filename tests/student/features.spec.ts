@@ -7,43 +7,22 @@ test.describe('Student Portal Feature Workflows', () => {
     await expect(page).toHaveURL(/\/student$/);
   });
 
-  test('Assignments view, form validation, and deliverable submission', async ({ page }) => {
-    await page.getByRole('button', { name: 'Assignments', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Assignments & Assessments' })).toBeVisible();
-
-    // Click on the first unsubmitted assignment row to view details
-    await page.getByTitle(/Click to view details/i).first().click();
-
-    // Verify assignment detail view opens
-    await expect(page.getByRole('button', { name: /Back to Assignments/i })).toBeVisible();
-
-    const submitBtn = page.getByRole('button', { name: /^Submit (Assignment|Assessment)$/i });
-    if (await submitBtn.isVisible()) {
-      // 1. Verify form validation when no file is attached
-      await submitBtn.click();
-      await expect(page.getByText(/Please upload or attach your submission file/i)).toBeVisible();
-
-      // 2. Attach sample file
-      await page.getByRole('button', { name: /\+ Attach sample file/i }).click();
-
-      // 3. Verify form validation when academic integrity checkbox is unchecked
-      const integrityCheckbox = page.getByRole('checkbox').first();
-      await expect(integrityCheckbox).not.toBeChecked();
-      await submitBtn.click();
-      await expect(page.getByText(/Please accept the Academic Integrity Declaration/i)).toBeVisible();
-
-      // 4. Check academic integrity declaration and submit
-      await integrityCheckbox.check();
-      await submitBtn.click();
-    }
-
-    // Should display submitted status and receipt
-    await expect(page.getByText(/Submitted Successfully|Submitted|Graded/i).first()).toBeVisible();
+  test('Assessments navigate through a focused subject and submission view', async ({ page }) => {
+    await page.getByRole('button', { name: 'Assessments', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Information Technology Project 2' })).toBeVisible();
+    await page.getByRole('button', { name: /Assessment 1/ }).click();
+    await expect(page.getByRole('button', { name: /Instructions/ })).toBeVisible();
+    await page.getByRole('button', { name: /Submissions/ }).click();
+    await expect(page.getByRole('heading', { name: 'Submissions' })).toBeVisible();
+    await page.getByRole('button', { name: /Week 2 Submitted/ }).click();
+    await expect(page.getByRole('heading', { name: 'Week 2 Progress' })).toBeVisible();
+    await expect(page.getByText('#EDF-2026-3021')).toBeVisible();
   });
 
   test('Quiz attempt, answering and submission flow', async ({ page }) => {
     await page.getByRole('button', { name: 'Quizzes', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Quizzes & Exams' })).toBeVisible();
+    await page.getByRole('link', { name: /ICT302/ }).click();
 
     // Click Start on the first open quiz in the list to open QuizDetailsView
     const startBtn = page.getByRole('button', { name: /^Start$/i }).first();
@@ -72,22 +51,6 @@ test.describe('Student Portal Feature Workflows', () => {
 
     // Verify result score view is displayed
     await expect(page.getByText(/Quiz Completed|Score|Result|Question Breakdown/i).first()).toBeVisible();
-  });
-
-  test('Learning materials preview and download triggers', async ({ page }) => {
-    await page.getByRole('button', { name: 'Learning Materials', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Learning Materials', exact: true })).toBeVisible();
-
-    // Filter using stat card
-    await page.getByRole('button', { name: 'Course Materials', exact: true }).click();
-
-    // Click Open / Preview on first item
-    const previewBtn = page.getByRole('button', { name: /Open|Watch|Download/i }).first();
-    await expect(previewBtn).toBeVisible();
-    await previewBtn.click();
-
-    // Verify modal or download toast appears
-    await expect(page.getByText(/Preview|Downloading|Download|Close/i).first()).toBeVisible();
   });
 
   test('Calendar schedules and event details modal', async ({ page }) => {

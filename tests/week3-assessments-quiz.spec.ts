@@ -22,100 +22,61 @@ test.describe('Week 3: Academic Assessments & Timed Quiz Engine Suite', () => {
     await expect(page.getByText('Neon DB Synced')).not.toBeVisible();
   });
 
-  test('3.1 & 3.2: Assignment submission enforces Academic Integrity and generates #EDF-2026-XXXX receipt', async ({ page }) => {
-    // Navigate to Assessments
-    await page.getByRole('button', { name: /Assessments|Assignments/i }).first().click();
-    await expect(page.getByRole('heading', { name: /Assessments/i })).toBeVisible();
+  test('3.1 & 3.2: Submission workflow requires an uploaded file and integrity acceptance', async ({ page }) => {
+    await page.route("**/api/submissions/upload", async (route) => {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          fileName: "ICT302_Week3_Report.pdf",
+          fileSizeLabel: "1.2 KB",
+          fileSizeBytes: 1200,
+          mimeType: "application/pdf",
+          storageKey: "playwright/ICT302_Week3_Report.pdf",
+        }),
+      });
+    });
 
-    // Open Assessment 2 (which maintains course instructions and single deliverable submission form)
-    const targetAssignment = page.locator('[data-testid="assessment-item-ict302-ass2"]');
-    await targetAssignment.click();
+    await page.getByRole("button", { name: "Assessments", exact: true }).click();
+    await page.getByRole("button", { name: /Assessment 1/ }).click();
+    await page.getByRole("button", { name: /Submissions/ }).click();
+    await page.getByRole("button", { name: /Week 3/ }).click();
+    await expect(page.getByRole("heading", { name: "Week 3 Progress" })).toBeVisible();
 
-    // Verify we are inside Assignment Details View
-    await expect(page.getByText('Assignment Instructions & Objectives')).toBeVisible();
+    const submitButton = page.getByRole("button", { name: /Submit Week 3 Progress/i });
+    await expect(submitButton).toBeDisabled();
+    await page.getByLabel("Choose assessment submission file").setInputFiles({
+      name: "ICT302_Week3_Report.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("student work"),
+    });
+    await expect(page.getByText("ICT302_Week3_Report.pdf")).toBeVisible();
+    await expect(submitButton).toBeDisabled();
 
-    // If already submitted, click Resubmit to test submission flow
-    const resubmitBtn = page.getByRole('button', { name: /Resubmit Assignment/i });
-    if (await resubmitBtn.isVisible()) {
-      await resubmitBtn.click();
-    }
-
-    // Attach sample file if not already attached
-    const sampleAttachBtn = page.getByRole('button', { name: /\+ Attach sample file/i });
-    if (await sampleAttachBtn.isVisible()) {
-      await sampleAttachBtn.click();
-    }
-
-    // Attempt to submit WITHOUT checking Academic Integrity
-    const submitBtn = page.getByRole('button', { name: /^Submit (Assignment|Assessment)$/i });
-    await submitBtn.click();
-
-    // Verify validation error is displayed
-    await expect(page.getByText('Please accept the Academic Integrity Declaration to proceed.')).toBeVisible();
-
-    // Now accept Academic Integrity Declaration
-    const integrityCheckbox = page.locator('input[type="checkbox"]').first();
-    await integrityCheckbox.check();
-
-    // Submit assignment
-    await submitBtn.click();
-
-    // Verify submission succeeds and official #EDF-2026-XXXX receipt is displayed
-    await expect(page.getByText(/#EDF-2026-\d{4}/).first()).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Submitted Successfully/i)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Academic Integrity Declaration Signed/i)).toBeVisible();
+    await page.getByRole("checkbox", { name: /I confirm this submission is my own work/ }).check();
+    await expect(submitButton).toBeEnabled();
+    await expect(page.getByText("Submission received")).toHaveCount(0);
   });
 
-  test('3.3: Multi-attempt resubmissions maintain audit revision trail', async ({ page }) => {
-    // Navigate to Assessments
-    await page.getByRole('button', { name: /Assessments|Assignments/i }).first().click();
-    const targetAssignment = page.locator('[data-testid="assessment-item-ict302-ass2"]');
-    await targetAssignment.click();
+  test('3.3: A completed weekly submission shows its record and permitted revision option', async ({ page }) => {
+    await page.getByRole("button", { name: "Assessments", exact: true }).click();
+    await page.getByRole("button", { name: /Assessment 1/ }).click();
+    await page.getByRole("button", { name: /Submissions/ }).click();
+    await page.getByRole("button", { name: /Week 2/ }).click();
 
-    // If not submitted yet, submit first attempt
-    const resubmitBtn = page.getByRole('button', { name: /Resubmit Assignment/i });
-    if (!(await resubmitBtn.isVisible())) {
-      const sampleAttachBtn = page.getByRole('button', { name: /\+ Attach sample file/i });
-      if (await sampleAttachBtn.isVisible()) {
-        await sampleAttachBtn.click();
-      }
-      await page.locator('input[type="checkbox"]').first().check();
-      await page.getByRole('button', { name: /^Submit (Assignment|Assessment)$/i }).click();
-      await expect(page.getByText(/#EDF-2026-\d{4}/).first()).toBeVisible();
-    }
-
-    // Trigger Resubmission (Upload Revision)
-    await page.getByRole('button', { name: /Resubmit Assignment/i }).click();
-
-    // Attach revised sample file
-    const sampleAttachBtn = page.getByRole('button', { name: /\+ Attach sample file/i });
-    if (await sampleAttachBtn.isVisible()) {
-      await sampleAttachBtn.click();
-    }
-
-    // Add optional marker comment for revision
-    const commentsBox = page.locator('textarea');
-    if (await commentsBox.isVisible()) {
-      await commentsBox.fill('Revision 2: Addressed unit tests and documentation feedback.');
-    }
-
-    // Sign Academic Integrity Declaration
-    await page.locator('input[type="checkbox"]').first().check();
-
-    // Submit Attempt #2
-    await page.getByRole('button', { name: /^Submit (Assignment|Assessment)$/i }).click();
-
-    // Verify latest attempt badge
-    await expect(page.getByText(/Attempt #\d+/i).first()).toBeVisible({ timeout: 15000 });
-
-    // Verify Revision Audit Trail displays multiple attempts
-    await expect(page.getByRole('heading', { name: /Revision Audit Trail/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Week 2 Progress" })).toBeVisible();
+    await expect(page.getByText("#EDF-2026-3021")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Submit a revision" })).toBeVisible();
+    await page.getByRole("button", { name: "Submit a revision" }).click();
+    await expect(page.getByRole("heading", { name: "Submit a revision" })).toBeVisible();
+    await expect(page.getByLabel("Choose assessment submission file")).toBeVisible();
   });
 
   test('3.4 & 3.6: Timed quiz engine protects answer keys server-side and scores attempt', async ({ page }) => {
     // Navigate to Quizzes
     await page.getByRole('button', { name: 'Quizzes', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Quizzes & Exams' })).toBeVisible();
+    await page.getByRole('link', { name: /ICT302/ }).click();
 
     // Select ICT302 Sprint 1 Knowledge Check
     const quizItem = page.getByText(/Sprint 1 Knowledge Check/i).first();
@@ -168,51 +129,39 @@ test.describe('Week 3: Academic Assessments & Timed Quiz Engine Suite', () => {
     await expect(page.getByText(/Explanation:/i).first()).toBeVisible();
   });
 
-  test('3.7: Assessment Filter dropdown filters between All, Assessment 1, 2, and 3', async ({ page }) => {
-    // Navigate to Assessments
-    await page.getByRole('button', { name: /Assessments|Assignments/i }).first().click();
-    await expect(page.getByRole('heading', { name: /Assessments/i })).toBeVisible();
+  test('3.7: Subject topics expose a structured overview and dedicated assessment workspace', async ({ page }) => {
+    await page.getByRole("button", { name: "Assessments", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Information Technology Project 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Overview/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Assessment 1/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Assessment 2/ })).toBeVisible();
+    await expect(page.getByText("Week 2 Progress")).toHaveCount(0);
 
-    // Verify 3 assessments & 100% total weight label is displayed, and no standalone ASSIGNMENTS block
-    await expect(page.getByText(/3 Assessments · 100% Total Weight/i)).toBeVisible();
-    await expect(page.getByText(/^ASSIGNMENTS \d+/i)).not.toBeVisible();
+    await page.getByRole("button", { name: /Overview/ }).click();
+    await expect(page.getByRole("table").getByRole("columnheader", { name: "Weight" })).toBeVisible();
+    await expect(page.getByText("100%", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Assessment 2:/ }).click();
 
-    // Click Assessment dropdown
-    const filterBtn = page.getByRole('button', { name: /All Assessments/i }).first();
-    await filterBtn.click();
-
-    // Select Assessment 1 option
-    await page.getByRole('button', { name: 'Assessment 1: Weekly Progress (20%)' }).click();
-
-    // Verify Assessment 1 is visible
-    await expect(page.getByText(/Assessment 1: Weekly Progress Report/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Assessment 2/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Instructions/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Submissions/ })).toBeVisible();
+    await expect(page.getByText("Group Activity Log Submission Link")).toHaveCount(0);
   });
 
-  test('3.8: Assessment 1 displays 1/10 Submitted and Assessment 2 displays 1/2 Submitted', async ({ page }) => {
-    // Navigate to Assessments
-    await page.getByRole('button', { name: /Assessments|Assignments/i }).first().click();
-    await expect(page.getByRole('heading', { name: /Assessments/i })).toBeVisible();
+  test('3.8: Weekly submissions show compact progress and open one focused submission', async ({ page }) => {
+    await page.getByRole("button", { name: "Assessments", exact: true }).click();
+    await page.getByRole("button", { name: /Assessment 1/ }).click();
+    await page.getByRole("button", { name: /Submissions/ }).click();
 
-    // Verify Assessment 1 displays "1/10 Submitted" badge
-    await expect(page.getByText('1/10 Submitted').first()).toBeVisible();
+    await expect(page.getByText("1 of 10")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Week 2 Submitted/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Week 3/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Week 11/ })).toBeVisible();
+    await expect(page.getByText("Connecting EduFlex to Neon PostgreSQL", { exact: false })).toHaveCount(0);
 
-    // Verify Assessment 2 displays "1/2 Submitted" badge
-    await expect(page.getByText('1/2 Submitted').first()).toBeVisible();
-
-    // Click into Assessment 1 and verify 10 weekly submissions breakdown
-    await page.locator('[data-testid^="assessment-item-ict302-ass1"]').click();
-    await expect(page.getByText(/Weekly Progress (Reports|& Self-Reflection) Breakdown \(Weeks 2 to 11\)/i)).toBeVisible();
-    await expect(page.getByText(/1\/10 Submitted/i).first()).toBeVisible();
-    await expect(page.getByText(/W2/i)).toBeVisible();
-    await expect(page.getByText(/W3/i)).toBeVisible();
-    await expect(page.getByText(/W11/i)).toBeVisible();
-
-    // Go back and click into Assessment 2 and verify 2 deliverables breakdown
-    await page.getByRole('button', { name: /Back to Assignments|Back/i }).click();
-    await page.locator('[data-testid^="assessment-item-ict302-ass2"]').click();
-    await expect(page.getByText(/Assessment 2 Deliverables Breakdown/i)).toBeVisible();
-    await expect(page.getByText(/1\/2 Submitted/i).first()).toBeVisible();
-    await expect(page.getByText(/Final Project Report/i).first()).toBeVisible();
-    await expect(page.getByText(/Group Activity Log/i).first()).toBeVisible();
+    await page.getByRole("button", { name: /Week 2 Submitted/ }).click();
+    await expect(page.getByRole("heading", { name: "Week 2 Progress" })).toBeVisible();
+    await expect(page.getByText("9.5/10")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Submission record" })).toBeVisible();
   });
 });

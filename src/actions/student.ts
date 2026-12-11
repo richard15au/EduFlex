@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { readStudentGradeReport, type GradeReport } from "@/src/lib/student-grade-report";
+import { courseResources, type MaterialCourse } from "@/src/lib/student-materials";
 import { getServerSession } from "@/src/actions/auth";
 
 export interface StudentDashboardStats {
@@ -8,8 +10,6 @@ export interface StudentDashboardStats {
   assignmentsDueCount: number;
   quizzesUpcomingCount: number;
   learningMaterialsCount: number;
-  averageWam: number;
-  completedCredits: number;
 }
 
 export interface StudentCourseSummary {
@@ -20,7 +20,10 @@ export interface StudentCourseSummary {
   term: string;
   academicYear: number;
   progressPct: number;
-  status: string;
+  status: "Active" | "Completed";
+  finalGrade: string | null;
+  finalScore: number | null;
+  completedAt: string | null;
   iconColor: string;
   bgColor: string;
   instructorName: string;
@@ -37,10 +40,40 @@ export interface StudentDeadlineItem {
   courseTitle: string;
   dueDate: string;
   isUrgent: boolean;
+  isOverdue: boolean;
+  path: string;
   type: "assignment" | "quiz";
   submitted: boolean;
   score?: number | null;
   maxScore?: number;
+}
+
+export interface StudentQuizSummary {
+  id: string;
+  title: string;
+  description: string;
+  dueDate: string;
+  availableFrom: string | null;
+  timeLimitMins: number;
+  attemptsAllowed: number;
+  attemptsUsed: number;
+  attemptStatus: "IN_PROGRESS" | "SUBMITTED" | "EXPIRED" | null;
+  score: number | null;
+  maxScore: number;
+  percentage: number | null;
+  submittedAt: string | null;
+  feedback: string | null;
+  weightPct: number;
+  questionCount: number;
+}
+
+export interface StudentQuizCourse {
+  code: string;
+  title: string;
+  term: string;
+  iconColor: string;
+  status: "Active" | "Completed";
+  quizzes: StudentQuizSummary[];
 }
 
 export interface StudentGradeItem {
@@ -147,36 +180,11 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
 
     const studentId = session.user.id;
 
-    // Purge any extraneous courses from database on the fly if present
-    await prisma.course.deleteMany({
-      where: { code: { notIn: ["ICT301", "ICT302"] } },
-    }).catch(() => {});
-
-    // Ensure database course terms and completion statuses are strictly synchronized:
-    // ICT302 is active in T3 2026; ICT301 was completed in T2 2026.
-    await prisma.course.updateMany({
-      where: { code: "ICT302" },
-      data: { term: "T3 2026" },
-    }).catch(() => {});
-    await prisma.course.updateMany({
-      where: { code: "ICT301" },
-      data: { term: "T2 2026" },
-    }).catch(() => {});
-    await prisma.enrollment.updateMany({
-      where: { course: { code: "ICT301" } },
-      data: { status: "COMPLETED", progressPct: 100, semester: "T2 2026" },
-    }).catch(() => {});
-    await prisma.enrollment.updateMany({
-      where: { course: { code: "ICT302" } },
-      data: { semester: "T3 2026" },
-    }).catch(() => {});
-
-    // 1. Fetch active & completed enrollments strictly for ICT301 & ICT302
+    // 1. Fetch this student's active and completed enrollments.
     const enrollments = await prisma.enrollment.findMany({
       where: {
         studentId,
         status: { in: ["ENROLLED", "COMPLETED"] },
-        course: { code: { in: ["ICT301", "ICT302"] } },
       },
       include: {
         course: {
@@ -194,30 +202,31 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
           },
         },
       },
-      orderBy: { course: { code: "desc" } }, // ICT302 first (active), then ICT301 (completed)
+      orderBy: [{ semester: "desc" }, { course: { code: "asc" } }],
     });
 
     const enrolledCourseIds = enrollments.map((e) => e.courseId);
+    const activeCourseIds = enrollments
+      .filter((enrollment) => enrollment.status === "ENROLLED")
+      .map((enrollment) => enrollment.courseId);
 
-    // Format courses summary with authoritative terms and completion rules
+    // Use enrollment and course records as the source of truth.
     const courses: StudentCourseSummary[] = enrollments.map((e) => {
-      const is301 = e.course.code.toUpperCase() === "ICT301";
-      const authoritativeTerm = is301 ? "T2 2026" : "T3 2026";
-      const authoritativeProgress = is301 ? 100 : (e.progressPct ?? 45);
-      const isCompleted = is301 || e.status === "COMPLETED" || authoritativeProgress >= 100;
-
       return {
         id: e.course.id,
         code: e.course.code,
         title: e.course.title,
         faculty: e.course.faculty,
-        term: authoritativeTerm,
+        term: e.semester || e.course.term,
         academicYear: e.course.academicYear,
-        progressPct: authoritativeProgress,
-        status: isCompleted ? "Completed" : "Active",
+        progressPct: e.progressPct,
+        status: e.status === "COMPLETED" ? "Completed" : "Active",
+        finalGrade: e.finalGrade,
+        finalScore: e.finalScore === null ? null : Number(e.finalScore),
+        completedAt: e.completedAt?.toISOString() ?? null,
         iconColor: e.course.iconColor,
         bgColor: e.course.bgColor,
-        instructorName: e.course.instructor?.name || "Anita Humagain",
+        instructorName: e.course.instructor?.name || "Instructor not assigned",
         instructorEmail: e.course.instructor?.email,
         assignmentsCount: e.course._count.assignments,
         quizzesCount: e.course._count.quizzes,
@@ -229,7 +238,7 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
     const now = new Date();
     const upcomingAssignments = await prisma.assignment.findMany({
       where: {
-        courseId: { in: enrolledCourseIds },
+        courseId: { in: activeCourseIds },
         status: "PUBLISHED",
       },
       include: {
@@ -246,13 +255,14 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
     // 3. Fetch upcoming quizzes with student's attempts
     const upcomingQuizzes = await prisma.quiz.findMany({
       where: {
-        courseId: { in: enrolledCourseIds },
+        courseId: { in: activeCourseIds },
         status: "PUBLISHED",
       },
       include: {
         course: { select: { code: true, title: true } },
         attempts: {
           where: { studentId },
+          orderBy: { attemptNumber: "desc" },
           select: { id: true, status: true, score: true, maxScore: true },
         },
       },
@@ -260,41 +270,46 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       take: 5,
     });
 
-    // Combine assignments & quizzes into deadlines
+    // Keep only actionable upcoming or overdue work in the deadline feed.
     const deadlines: StudentDeadlineItem[] = [
       ...upcomingAssignments.map((a) => {
-        const diffDays = Math.ceil((a.dueDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
         const sub = a.submissions[0];
         return {
           id: a.id,
           title: a.title,
           courseCode: a.course.code,
           courseTitle: a.course.title,
-          dueDate: a.dueDate.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
-          isUrgent: diffDays >= 0 && diffDays <= 7,
+          dueDate: a.dueDate.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" }),
+          isUrgent: a.dueDate >= now && a.dueDate.getTime() - now.getTime() <= 7 * 24 * 60 * 60 * 1000,
+          isOverdue: a.dueDate < now && (!sub || sub.status === "RETURNED"),
+          path: `#tab=assignments/detail/${encodeURIComponent(a.id)}`,
           type: "assignment" as const,
-          submitted: Boolean(sub),
+          submitted: Boolean(sub && sub.status !== "RETURNED"),
           score: sub?.score,
           maxScore: sub?.maxScore ?? a.maxScore,
         };
       }),
       ...upcomingQuizzes.map((q) => {
-        const diffDays = Math.ceil((q.dueDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
         const att = q.attempts[0];
         return {
           id: q.id,
           title: q.title,
           courseCode: q.course.code,
           courseTitle: q.course.title,
-          dueDate: q.dueDate.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
-          isUrgent: diffDays >= 0 && diffDays <= 7,
+          dueDate: q.dueDate.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" }),
+          isUrgent: q.dueDate >= now && q.dueDate.getTime() - now.getTime() <= 7 * 24 * 60 * 60 * 1000,
+          isOverdue: q.dueDate < now && (!att || att.status !== "SUBMITTED"),
+          path: `#tab=quizzes/detail/${encodeURIComponent(q.id)}`,
           type: "quiz" as const,
           submitted: Boolean(att && att.status === "SUBMITTED"),
           score: att?.score,
           maxScore: att?.maxScore ?? q.maxScore,
         };
       }),
-    ].sort((a, b) => (a.isUrgent === b.isUrgent ? 0 : a.isUrgent ? -1 : 1));
+    ].filter((item) => !item.submitted)
+      .sort((a, b) => a.isOverdue === b.isOverdue
+        ? Date.parse(a.dueDate) - Date.parse(b.dueDate)
+        : a.isOverdue ? -1 : 1);
 
     // 4. Fetch released grades
     const gradesRecords = await prisma.gradeRecord.findMany({
@@ -322,15 +337,6 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       feedback: g.feedback,
       releasedAt: g.releasedAt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
     }));
-
-    // Calculate WAM
-    let totalScore = 0;
-    let totalMax = 0;
-    for (const g of gradesRecords) {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    }
-    const averageWam = totalMax > 0 ? Math.round((totalScore / totalMax) * 100 * 10) / 10 : 88.5;
 
     // 5. Fetch announcements
     const announcementReads = await prisma.announcementRead.findMany({
@@ -369,26 +375,34 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
     }));
 
     // Total learning materials
-    const materialsCount = await prisma.learningMaterial.count({
-      where: {
-        courseId: { in: enrolledCourseIds },
-        isPublished: true,
-      },
-    });
-
-    // Unsubmitted assignments due count
-    const unsubmittedDue = upcomingAssignments.filter((a) => a.submissions.length === 0).length;
-    const pendingQuizzes = upcomingQuizzes.filter((q) => q.attempts.length === 0).length;
+    const [materialsCount, assignmentsDueCount, quizzesUpcomingCount] = await Promise.all([
+      prisma.learningMaterial.count({
+        where: { courseId: { in: activeCourseIds }, isPublished: true, publishedAt: { lte: now } },
+      }),
+      prisma.assignment.count({
+        where: {
+          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
+          OR: [
+            { submissions: { none: { studentId, isLatest: true } } },
+            { submissions: { some: { studentId, isLatest: true, status: "RETURNED" } } },
+          ],
+        },
+      }),
+      prisma.quiz.count({
+        where: {
+          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
+          attempts: { none: { studentId } },
+        },
+      }),
+    ]);
 
     const activeCoursesCount = courses.filter((c) => c.status === "Active").length;
 
     const stats: StudentDashboardStats = {
       enrolledCoursesCount: activeCoursesCount,
-      assignmentsDueCount: unsubmittedDue,
-      quizzesUpcomingCount: pendingQuizzes,
+      assignmentsDueCount,
+      quizzesUpcomingCount,
       learningMaterialsCount: materialsCount,
-      averageWam,
-      completedCredits: 72,
     };
 
     // 6. Task 3.5: Authoritative database timestamp directly from Neon PostgreSQL
@@ -443,20 +457,20 @@ export async function getStudentCourses() {
       orderBy: { course: { code: "asc" } },
     });
 
-    const active = enrollments.filter((e) => e.course.code.toUpperCase() !== "ICT301" && e.status === "ENROLLED" && (e.progressPct ?? 0) < 100);
-    const completed = enrollments.filter((e) => e.course.code.toUpperCase() === "ICT301" || e.status === "COMPLETED" || (e.progressPct ?? 0) >= 100);
+    const active = enrollments.filter((e) => e.status === "ENROLLED");
+    const completed = enrollments.filter((e) => e.status === "COMPLETED");
 
     return {
       success: true,
       active: active.map((e) => ({
         code: e.course.code,
         title: e.course.title,
-        term: "T3 2026",
+        term: e.semester || e.course.term,
         school: e.course.faculty,
-        pct: e.progressPct ?? 45,
+        pct: e.progressPct,
         bgColor: e.course.bgColor,
         accentColor: e.course.iconColor,
-        instructor: e.course.instructor?.name || "Anita Humagain",
+        instructor: e.course.instructor?.name || "Instructor not assigned",
         status: "Active" as const,
         description: e.course.description,
         modulesJson: e.course.modulesJson,
@@ -464,21 +478,97 @@ export async function getStudentCourses() {
       completed: completed.map((e) => ({
         code: e.course.code,
         title: e.course.title,
-        term: "T2 2026",
+        term: e.semester || e.course.term,
         school: e.course.faculty,
         pct: 100,
         bgColor: e.course.bgColor,
         accentColor: e.course.iconColor,
-        instructor: e.course.instructor?.name || "Anita Humagain",
+        instructor: e.course.instructor?.name || "Instructor not assigned",
         status: "Completed" as const,
-        grade: e.finalGrade || "High Distinction (HD)",
-        finalScore: e.finalScore ? `${e.finalScore}%` : "88%",
-        completionDate: e.completedAt?.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }) || "June 25, 2026",
+        grade: e.finalGrade || null,
+        finalScore: e.finalScore === null ? null : `${e.finalScore}%`,
+        completionDate: e.completedAt?.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" }) || null,
       })),
     };
   } catch (error) {
     console.error("[getStudentCourses error]:", error);
     return { success: false, error: "Failed to load courses." };
+  }
+}
+
+export async function getStudentQuizzes(): Promise<
+  { success: true; courses: StudentQuizCourse[] } | { success: false; error: string }
+> {
+  try {
+    const session = await getServerSession();
+    if (session?.user.role !== "student") {
+      return { success: false, error: "Sign in with your student account to view quizzes." };
+    }
+
+    const now = new Date();
+    const enrollments = await prisma.enrollment.findMany({
+      where: { studentId: session.user.id, status: { in: ["ENROLLED", "COMPLETED"] } },
+      orderBy: [{ semester: "desc" }, { course: { code: "asc" } }],
+      select: {
+        semester: true,
+        status: true,
+        course: {
+          select: {
+            code: true, title: true, term: true, iconColor: true,
+            quizzes: {
+              where: { status: "PUBLISHED" },
+              orderBy: [{ dueDate: "asc" }, { title: "asc" }],
+              select: {
+                id: true, title: true, description: true, dueDate: true, availableFrom: true,
+                timeLimitMins: true, attemptsAllowed: true, weightPct: true, maxScore: true,
+                _count: { select: { questions: true } },
+                attempts: {
+                  where: { studentId: session.user.id },
+                  orderBy: { attemptNumber: "desc" },
+                  select: { status: true, score: true, maxScore: true, percentage: true, submittedAt: true, feedback: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return {
+      success: true,
+      courses: enrollments.map(({ semester, course }) => ({
+        code: course.code,
+        title: course.title,
+        term: semester || course.term,
+        iconColor: course.iconColor,
+        status: enrollments.some((entry) => entry.course.code === course.code && entry.status === "ENROLLED")
+          ? "Active" as const : "Completed" as const,
+        quizzes: course.quizzes.map((quiz) => {
+          const latest = quiz.attempts[0];
+          return {
+            id: quiz.id,
+            title: quiz.title,
+            description: quiz.description ?? "",
+            dueDate: quiz.dueDate.toISOString(),
+            availableFrom: quiz.availableFrom?.toISOString() ?? null,
+            timeLimitMins: quiz.timeLimitMins,
+            attemptsAllowed: quiz.attemptsAllowed,
+            attemptsUsed: quiz.attempts.length,
+            attemptStatus: latest?.status ?? null,
+            score: latest?.score ?? null,
+            maxScore: latest?.maxScore ?? quiz.maxScore,
+            percentage: latest?.percentage ?? null,
+            submittedAt: latest?.submittedAt?.toISOString() ?? null,
+            feedback: latest?.feedback ?? null,
+            weightPct: quiz.weightPct,
+            questionCount: quiz._count.questions,
+          };
+        }),
+      })),
+    };
+  } catch (error) {
+    console.error("[getStudentQuizzes error]:", error);
+    return { success: false, error: "Your quizzes could not be loaded." };
   }
 }
 
@@ -555,6 +645,11 @@ export async function getCourseDetails(courseCode: string) {
           dueDate: a.dueDate.toISOString(),
           maxScore: a.maxScore,
           weightPct: a.weightPct,
+          acceptedFormats: a.acceptedFormats,
+          maxFileSizeMb: a.maxFileSizeMb,
+          namingConvention: a.namingConvention,
+          allowResubmissions: a.allowResubmissions,
+          type: a.type,
           instructionsJson: a.instructionsJson,
           submission: a.submissions[0] || null,
         })),
@@ -586,118 +681,61 @@ export async function getCourseDetails(courseCode: string) {
   }
 }
 
-/**
- * Server Action: Fetch released grade records and cumulative GPA / WAM for student.
- */
-export async function getStudentGrades() {
+export async function getStudentGrades(): Promise<
+  { success: true; report: GradeReport } | { success: false; error: string }
+> {
   try {
     const session = await getServerSession();
-    if (!session || !session.user) {
-      return { success: false, error: "Unauthorized" };
+    if (session?.user.role !== "student") {
+      return { success: false, error: "Sign in with your student account to view your grades." };
     }
-
-    const studentId = session.user.id;
-    const grades = await prisma.gradeRecord.findMany({
-      where: {
-        studentId,
-        isReleased: true,
-      },
-      include: {
-        course: { select: { code: true, title: true } },
-      },
-      orderBy: { releasedAt: "desc" },
-    });
-
-    let totalScore = 0;
-    let totalMax = 0;
-    grades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    const wam = totalMax > 0 ? (totalScore / totalMax) * 100 : 88.5;
-    // GPA conversion (7.0 scale Australian model): >=85 => 7.0, >=75 => 6.0, >=65 => 5.0, >=50 => 4.0
-    const gpa = wam >= 85 ? 6.8 : wam >= 75 ? 6.0 : wam >= 65 ? 5.0 : 4.0;
-
-    return {
-      success: true,
-      grades: grades.map((g) => ({
-        id: g.id,
-        courseCode: g.course.code,
-        courseTitle: g.course.title,
-        itemTitle: g.itemTitle,
-        category: g.category,
-        score: g.score,
-        maxScore: g.maxScore,
-        percentage: g.percentage ?? Math.round((g.score / g.maxScore) * 100),
-        weightPct: g.weightPct ?? 10,
-        gradeLabel: g.gradeLabel ?? "High Distinction (HD)",
-        feedback: g.feedback,
-        releasedAt: g.releasedAt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
-      })),
-      summary: {
-        wam: Math.round(wam * 10) / 10,
-        gpa: Math.round(gpa * 100) / 100,
-        totalGradedUnits: grades.length,
-      },
-    };
+    return { success: true, report: await readStudentGradeReport(prisma, session.user.id) };
   } catch (error) {
     console.error("[getStudentGrades error]:", error);
-    return { success: false, error: "Failed to load student grades." };
+    return { success: false, error: "Your grades could not be loaded." };
   }
 }
 
 /**
  * Server Action: Fetch learning materials for student's enrolled courses.
  */
-export async function getStudentMaterials(courseCode?: string) {
+export async function getStudentMaterials(courseCode?: string): Promise<
+  { success: true; courses: MaterialCourse[] } | { success: false; error: string }
+> {
   try {
     const session = await getServerSession();
-    if (!session || !session.user) {
-      return { success: false, error: "Unauthorized" };
+    if (session?.user.role !== "student") {
+      return { success: false, error: "Sign in with your student account to view learning materials." };
     }
-
-    const studentId = session.user.id;
-    const enrollments = await prisma.enrollment.findMany({
-      where: { studentId, status: "ENROLLED" },
-      select: { courseId: true, course: { select: { code: true } } },
-    });
-
-    const enrolledCourseIds = enrollments.map((e) => e.courseId);
-
-    const materials = await prisma.learningMaterial.findMany({
+    const courses = await prisma.course.findMany({
       where: {
-        courseId: { in: enrolledCourseIds },
-        isPublished: true,
-        ...(courseCode ? { course: { code: courseCode.trim().toUpperCase() } } : {}),
+        enrollments: { some: { studentId: session.user.id, status: "ENROLLED" } },
+        ...(courseCode ? { code: courseCode.trim().toUpperCase() } : {}),
       },
-      include: {
-        course: { select: { code: true, title: true } },
+      select: {
+        code: true, title: true, modulesJson: true,
+        assignments: {
+          where: { status: "PUBLISHED" },
+          orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+          select: { id: true, slug: true, title: true, description: true },
+        },
+        materials: {
+          where: { isPublished: true, publishedAt: { lte: new Date() } },
+          orderBy: { title: "asc" },
+          select: {
+            id: true, title: true, description: true, format: true, weekLabel: true,
+            externalUrl: true, fileName: true, fileSizeLabel: true, tags: true,
+          },
+        },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: { code: "asc" },
     });
-
-    return {
-      success: true,
-      materials: materials.map((m) => ({
-        id: m.id,
-        title: m.title,
-        description: m.description,
-        category: m.category,
-        format: m.format,
-        weekLabel: m.weekLabel,
-        courseCode: m.course.code,
-        courseTitle: m.course.title,
-        fileName: m.fileName,
-        fileSizeLabel: m.fileSizeLabel,
-        externalUrl: m.externalUrl,
-        durationLabel: m.durationLabel,
-        tags: m.tags,
-      })),
-    };
+    return { success: true, courses: courses.map(course => ({
+      code: course.code, title: course.title, resources: courseResources(course),
+    })) };
   } catch (error) {
     console.error("[getStudentMaterials error]:", error);
-    return { success: false, error: "Failed to load learning materials." };
+    return { success: false, error: "Your learning materials could not be loaded." };
   }
 }
 

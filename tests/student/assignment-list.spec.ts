@@ -1,70 +1,47 @@
-import { expect, test } from '@playwright/test';
-import { loginAs } from '../helpers/auth';
+import { expect, test } from "@playwright/test";
+import { loginAs } from "../helpers/auth";
 
-test('a filtered assessment opens its full brief and returns to the same list', async ({ page }) => {
-  await loginAs(page, 'student');
-  await page.getByRole('navigation').getByRole('button', { name: 'Assignments', exact: true }).click();
-  const courseFilter = page.getByRole('combobox', { name: 'Course', exact: true });
-  await courseFilter.selectOption('ICT272');
-  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('newest');
+test("students navigate subjects, assessment topics, and a weekly submission", async ({ page }) => {
+  await loginAs(page, "student");
+  await page.getByRole("navigation").getByRole("button", { name: "Assessments", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Information Technology Project 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Overview/ })).toBeVisible();
+  const assessmentTopic = page.getByRole("button", { name: /^Assessment 1\b/ });
+  await expect(assessmentTopic).toBeVisible();
+  await expect(assessmentTopic).not.toContainText("Assessment 1:");
+  await expect(page.getByText("Week 2 Progress")).toHaveCount(0);
 
-  const course = page.getByRole('region', { name: 'Web Design and Development' });
-  const courseCard = course.getByRole('button', { name: 'Open ICT272 Web Design and Development assignments' });
-  await courseCard.click();
-  const row = course.getByRole('listitem').first().getByRole('button');
-  const title = 'Major Project: Interactive Web Application';
-  const description = 'Production-ready web application built with responsive design and modern frontend framework.';
-  await expect(row).toContainText(title);
-  await expect(row).toContainText('Sep 22, 2026');
-  await expect(course.getByText(description)).toHaveCount(0);
-  await expect(course.getByText(/30%/)).toHaveCount(0);
+  await page.getByRole("button", { name: /Overview/ }).click();
+  await expect(page.getByRole("heading", { name: "Assessment overview" })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("columnheader", { name: "Due date" })).toBeVisible();
+  await page.getByRole("button", { name: /Assessment 1:/ }).click();
 
-  await row.focus();
-  await row.press('Enter');
-  await expect(page.getByRole('heading', { name: title })).toBeFocused();
-  await expect(page.getByText(description, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('30% of unit mark')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Instructions & Objectives/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Attached Resources/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit Assessment' })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Assessment 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Instructions/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Submissions/ })).toBeVisible();
+  await expect(page.getByText("Week 2 Progress")).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Back to Assignments' }).click();
-  await expect(row).toBeFocused();
-  await page.getByRole('button', { name: 'Back to Assignments' }).click();
-  await expect(courseCard).toBeFocused();
-  await expect(courseFilter).toHaveValue('ICT272');
-  await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('newest');
-  await page.getByRole('button', { name: /^Submitted \(/ }).click();
-  await courseCard.click();
-  await expect(course.getByRole('listitem')).toHaveCount(2);
-  await expect(course.getByText(title)).toHaveCount(0);
+  await page.getByRole("button", { name: /Submissions/ }).click();
+  await expect(page.getByRole("heading", { name: "Submissions" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Week 2/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Week 3/ })).toBeVisible();
+
+  await page.getByRole("button", { name: /Week 2/ }).click();
+  await expect(page.getByRole("heading", { name: "Week 2 Progress" })).toBeVisible();
+  await expect(page.getByText("#EDF-2026-3021")).toBeVisible();
+  await expect(page.getByText("9.5/10")).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Submissions" })).toBeVisible();
 });
 
-test('groups named weeks, calendar weeks and undated work on mobile', async ({ page }) => {
+test("assessment deep links resolve directly and remain usable on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  await loginAs(page, 'student');
+  await loginAs(page, "student");
   await expect(page).toHaveURL(/\/student$/);
-  await page.evaluate(() => {
-    // Test records only exist in this browser context.
-    const item = (title: string, due: string) => ({
-      id: title, title, due, submissions: 0, total: 1, type: 'Assignment', graded: false,
-    });
-    localStorage.setItem('eduflex_assignment_courses', JSON.stringify([{
-      code: 'TEST', name: 'Test Course', color: '#2563eb',
-      assignments: [item('Week 3 lab', 'Aug 28, 2026'), item('Week 3 reflection', ''),
-        item('First draft', '2026-08-24'), item('Final draft', 'Aug 30, 2026'), item('Reading response', '')],
-    }]));
-  });
-  await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  await page.getByRole('navigation').getByRole('button', { name: 'Assignments', exact: true }).click();
-  const course = page.getByRole('region', { name: 'Test Course' });
-  await course.getByRole('button', { name: 'Open TEST Test Course assignments' }).click();
-  await expect(course.getByRole('heading', { name: 'Week 3', exact: true }).locator('..').getByRole('listitem')).toHaveCount(2);
-  await expect(course.getByRole('heading', { name: 'Week of 24 Aug 2026' }).locator('..').getByRole('listitem')).toHaveCount(2);
-  await expect(course.getByRole('heading', { name: 'No week specified' })).toBeVisible();
+  await page.goto("/student#tab=assignments/subject/ICT302/assessment/ict302-a1/submission/ict302-ass1-w2");
 
-  await expect(course.getByText('Reading response')).toBeVisible();
-  await page.getByRole('button', { name: 'Back to Assignments' }).click();
-  await page.getByRole('button', { name: /^Submitted \(/ }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'No assignments match these filters.' })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Week 2 Progress" })).toBeVisible();
+  await expect(page.getByText("#EDF-2026-3021")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

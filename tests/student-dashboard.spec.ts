@@ -13,9 +13,9 @@ test('seeded Student can access the Student dashboard', async ({ page }) => {
   await expect(page.locator('header').getByText('20030988')).toBeVisible();
   // Verify theme toggle button is visible in header
   await expect(page.getByRole('button', { name: 'Toggle Theme' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Enrolled Courses' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Enrolled courses', exact: true })).toBeVisible();
   await expect(page.getByText(/Information Technology Project [12]/).first()).toBeVisible();
-  await expect(page.getByText(/Bachelor of Information Technology — (Semester|Trimester) T\d+/)).toBeVisible();
+  await expect(page.getByText(/Bachelor of Information Technology · T\d+ 20\d{2}/)).toBeVisible();
 });
 
 test('Sadia sees her own profile instead of the default Richard profile', async ({ page }) => {
