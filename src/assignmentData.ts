@@ -1052,7 +1052,9 @@ export function submitSubDeliverableAction(
   comments: string = "",
   studentEmail: string = "20030988@eduflex.richv.win",
   studentName: string = "Richard Vitug",
-  selfReflection?: { learned: string; growth: string }
+  selfReflection?: { learned: string; growth: string },
+  receiptNumber?: string,
+  attemptNumber?: number
 ): { success: boolean; item?: SubDeliverableItem; submittedCount: number; totalCount: number; ratioLabel: string } {
   const items = getSharedSubDeliverables();
   const index = items.findIndex((x) => x.id === deliverableId);
@@ -1061,7 +1063,7 @@ export function submitSubDeliverableAction(
   }
 
   const existing = items[index];
-  const receipt = `#EDF-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const receipt = receiptNumber ?? `#EDF-2026-${Math.floor(1000 + Math.random() * 9000)}`;
   const now = new Date();
   const submittedAt =
     now.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) +
@@ -1078,7 +1080,7 @@ export function submitSubDeliverableAction(
     fileSize,
     submittedAt,
     comments,
-    attemptNumber: (existing.attemptNumber ?? 0) + 1,
+    attemptNumber: attemptNumber ?? (existing.attemptNumber ?? 0) + 1,
     selfReflection: selfReflection || existing.selfReflection,
   };
 

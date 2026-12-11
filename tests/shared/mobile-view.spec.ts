@@ -30,17 +30,17 @@ test.describe('Mobile Viewport & Navigation Drawer Verification', () => {
     const closeBtn = page.getByRole('button', { name: 'Close menu' });
     await expect(closeBtn).toBeVisible();
 
-    // Navigate to Assignments via mobile drawer
-    const assignmentsNavBtn = aside.getByRole('button', { name: 'Assignments' });
-    await assignmentsNavBtn.click();
+    // Navigate to Assessments via mobile drawer
+    const assessmentsNavBtn = aside.getByRole('button', { name: 'Assessments' });
+    await assessmentsNavBtn.click();
 
     // Drawer should automatically close after navigation
     await expect(aside).toHaveClass(/-translate-x-full/);
 
     // Page content is updated
-    await expect(page.getByRole('heading', { name: 'Assignments' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Assessments', exact: true })).toBeVisible();
 
-    // Check no horizontal overflow on Assignments page
+    // Check no horizontal overflow on Assessments page
     const assignmentsOverflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;
     });

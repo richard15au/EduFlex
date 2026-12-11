@@ -12,8 +12,8 @@ test('Student navigation opens each implemented dashboard section', async ({ pag
   await page.getByRole('button', { name: 'My Courses', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'My Courses', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Assignments', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Assignments & Assessments' })).toBeVisible();
+  await page.getByRole('button', { name: 'Assessments', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Assessments', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Quizzes', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quizzes & Exams' })).toBeVisible();
