@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "./auth";
 import { getNeonServerTime } from "./student";
@@ -73,6 +74,13 @@ export interface InstructorGradeRecordSummary {
   releasedAt: string;
 }
 
+export interface InstructorPendingGradingCount {
+  assignmentId: string;
+  assignmentTitle: string;
+  courseCode: string;
+  count: number;
+}
+
 function computeKoiGradeBand(score: number, maxScore: number): { percentage: number; gradeLabel: string } {
   const safeMax = maxScore > 0 ? maxScore : 100;
   const percentage = Math.round((score / safeMax) * 1000) / 10;
@@ -101,6 +109,7 @@ export async function getInstructorGradingQueueAction(courseCode?: string): Prom
   success: boolean;
   submissions?: InstructorGradingQueueItem[];
   gradeRecords?: InstructorGradeRecordSummary[];
+  pendingGradingCounts?: InstructorPendingGradingCount[];
   error?: string;
 }> {
   try {
@@ -109,12 +118,14 @@ export async function getInstructorGradingQueueAction(courseCode?: string): Prom
       return { success: false, error: auth.error };
     }
 
+    const courseWhere: Prisma.CourseWhereInput = {
+      ...(courseCode ? { code: courseCode.toUpperCase() } : {}),
+      ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
+    };
     const submissions = await prisma.assignmentSubmission.findMany({
       where: {
         isLatest: true,
-        ...(courseCode
-          ? { assignment: { course: { code: courseCode.toUpperCase() } } }
-          : {}),
+        assignment: { course: courseWhere },
       },
       include: {
         student: { select: { id: true, name: true, email: true } },
@@ -132,7 +143,7 @@ export async function getInstructorGradingQueueAction(courseCode?: string): Prom
     });
 
     const gradeRecords = await prisma.gradeRecord.findMany({
-      where: courseCode ? { course: { code: courseCode.toUpperCase() } } : undefined,
+      where: { course: courseWhere },
       include: {
         student: { select: { name: true } },
         course: { select: { code: true } },
@@ -141,8 +152,43 @@ export async function getInstructorGradingQueueAction(courseCode?: string): Prom
       take: 100,
     });
 
+    const pendingSubmissions = await prisma.assignmentSubmission.findMany({
+      where: {
+        isLatest: true,
+        status: { in: ["SUBMITTED", "RESUBMITTED"] },
+        score: null,
+        assignment: { course: courseWhere },
+      },
+      select: {
+        assignmentId: true,
+        assignment: {
+          select: {
+            title: true,
+            course: { select: { code: true } },
+          },
+        },
+      },
+    });
+    const pendingCounts = new Map<string, InstructorPendingGradingCount>();
+    for (const submission of pendingSubmissions) {
+      const courseCode = submission.assignment.course.code;
+      const key = `${courseCode}:${submission.assignmentId}`;
+      const current = pendingCounts.get(key);
+      if (current) {
+        current.count += 1;
+      } else {
+        pendingCounts.set(key, {
+          assignmentId: submission.assignmentId,
+          assignmentTitle: submission.assignment.title,
+          courseCode,
+          count: 1,
+        });
+      }
+    }
+
     return {
       success: true,
+      pendingGradingCounts: Array.from(pendingCounts.values()),
       submissions: submissions.map((s) => ({
         id: s.id,
         studentId: s.student.id,
@@ -219,7 +265,10 @@ export async function gradeSubmissionAction(
 
     // Locate course
     const course = await prisma.course.findFirst({
-      where: { code: { equals: input.courseCode, mode: "insensitive" } },
+      where: {
+        code: { equals: input.courseCode, mode: "insensitive" },
+        ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
+      },
     });
     if (!course) {
       return { success: false, error: `Course ${input.courseCode} not found in database.` };
@@ -228,11 +277,18 @@ export async function gradeSubmissionAction(
     // Locate student by email or name
     const student = await prisma.user.findFirst({
       where: input.studentEmail
-        ? { email: input.studentEmail.toLowerCase() }
+        ? { email: input.studentEmail.toLowerCase(), role: "STUDENT" }
         : { name: { contains: input.studentName.split(" ")[0], mode: "insensitive" }, role: "STUDENT" },
     });
     if (!student) {
       return { success: false, error: `Student "${input.studentName}" not found in database.` };
+    }
+    const enrollment = await prisma.enrollment.findFirst({
+      where: { courseId: course.id, studentId: student.id },
+      select: { id: true },
+    });
+    if (!enrollment) {
+      return { success: false, error: "This student is not enrolled in the selected course." };
     }
 
     // Locate or create matching assignment so GradeRecord has a relational target
@@ -345,9 +401,19 @@ export async function deleteSubmissionAction(
     if (!auth.ok) {
       return { success: false, error: auth.error };
     }
-    await prisma.assignmentSubmission.delete({
-      where: { id: submissionId },
+    const submission = await prisma.assignmentSubmission.findFirst({
+      where: {
+        id: submissionId,
+        ...(auth.user.role === "instructor"
+          ? { assignment: { course: { instructorId: auth.user.id } } }
+          : {}),
+      },
+      select: { id: true },
     });
+    if (!submission) {
+      return { success: false, error: "This submission was not found in a course you manage." };
+    }
+    await prisma.assignmentSubmission.delete({ where: { id: submission.id } });
     return { success: true };
   } catch (err) {
     console.error("[deleteSubmissionAction] Error:", err);
@@ -560,7 +626,7 @@ export interface StaffMaterialDTO {
   courseTitle: string;
   type: "Slides" | "Document" | "Video";
   category: "Lecture" | "Tutorial";
-  week: number;
+  week: number | null;
   size: string;
   date: string;
   description: string;
@@ -578,6 +644,7 @@ export async function getStaffMaterialsAction(): Promise<{
     if (!auth.ok) return { success: false, error: auth.error };
 
     const list = await prisma.learningMaterial.findMany({
+      where: auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {},
       include: { course: { select: { code: true, title: true } } },
       orderBy: { publishedAt: "desc" },
     });
@@ -591,7 +658,7 @@ export async function getStaffMaterialsAction(): Promise<{
         courseTitle: m.course.title,
         type: m.format === "POWERPOINT" ? "Slides" : m.format === "VIDEO" ? "Video" : "Document",
         category: (m.category === "CLASS_RECORDING" ? "Lecture" : "Tutorial") as "Lecture" | "Tutorial",
-        week: parseInt((m.weekLabel || "1").replace(/\D/g, ""), 10) || 1,
+        week: Number(m.weekLabel?.match(/\d+/)?.[0]) || null,
         size: m.fileSizeLabel || "1.0 MB",
         date: m.publishedAt.toLocaleDateString("en-AU", {
           day: "numeric",
@@ -613,7 +680,7 @@ export async function createStaffMaterialAction(input: {
   title: string;
   courseCode: string;
   type: "Slides" | "Document" | "Video";
-  week: number;
+  week?: number;
   description?: string;
   fileName?: string;
   fileSizeLabel?: string;
@@ -624,8 +691,11 @@ export async function createStaffMaterialAction(input: {
     const auth = await requireInstructorOrAdmin();
     if (!auth.ok) return { success: false, error: auth.error };
 
-    const course = await prisma.course.findUnique({
-      where: { code: input.courseCode },
+    const course = await prisma.course.findFirst({
+      where: {
+        code: input.courseCode,
+        ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
+      },
       select: { id: true, code: true, title: true },
     });
     if (!course) {
@@ -644,7 +714,7 @@ export async function createStaffMaterialAction(input: {
         description: input.description?.trim() || `Course resource for ${course.code}.`,
         category,
         format,
-        weekLabel: `Week ${input.week || 1}`,
+        weekLabel: input.week ? `Week ${input.week}` : "General Resources",
         fileName: input.fileName || `${input.title.trim().replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf`,
         fileSizeLabel: input.fileSizeLabel || "2.5 MB",
         mimeType: input.mimeType || "application/pdf",
@@ -663,7 +733,7 @@ export async function createStaffMaterialAction(input: {
         courseTitle: course.title,
         type: input.type,
         category: input.type === "Video" ? "Lecture" : "Tutorial",
-        week: input.week || 1,
+        week: input.week ?? null,
         size: created.fileSizeLabel || "2.5 MB",
         date: created.publishedAt.toLocaleDateString("en-AU", {
           day: "numeric",
@@ -689,10 +759,518 @@ export async function deleteStaffMaterialAction(id: string): Promise<{
     const auth = await requireInstructorOrAdmin();
     if (!auth.ok) return { success: false, error: auth.error };
 
-    await prisma.learningMaterial.delete({ where: { id } });
+    const material = await prisma.learningMaterial.findFirst({
+      where: {
+        id,
+        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (!material) {
+      return { success: false, error: "This material was not found in a course you manage." };
+    }
+    await prisma.learningMaterial.delete({ where: { id: material.id } });
     return { success: true };
   } catch (err) {
     console.error("[deleteStaffMaterialAction] Error:", err);
     return { success: false, error: "Failed to delete learning material." };
+  }
+}
+
+export interface InstructorRosterCourse {
+  id: string;
+  code: string;
+  name: string;
+  studentCount: number;
+}
+
+export interface InstructorRosterStudent {
+  id: string;
+  name: string;
+  email: string;
+  program: string | null;
+  courses: Array<{ id: string; code: string; name: string }>;
+}
+
+export interface InstructorRosterResponse {
+  success: boolean;
+  courses?: InstructorRosterCourse[];
+  students?: InstructorRosterStudent[];
+  error?: string;
+}
+
+export interface InstructorAssignmentDetailStudent {
+  id: string;
+  name: string;
+  email: string;
+  status: "NEEDS_GRADING" | "GRADED" | "NOT_SUBMITTED";
+  submission: null | {
+    id: string;
+    fileName: string;
+    fileSize: string;
+    storageUrl: string | null;
+    comments: string | null;
+    submittedAt: string;
+    status: "SUBMITTED" | "RESUBMITTED" | "GRADED" | "RETURNED";
+    score: number | null;
+    maxScore: number;
+    feedback: string | null;
+    gradeLabel: string | null;
+  };
+}
+
+export interface InstructorAssignmentDetails {
+  id: string;
+  title: string;
+  courseCode: string;
+  courseName: string;
+  dueDate: string;
+  maxScore: number;
+  weightPct: number;
+  type: "ASSIGNMENT" | "ASSESSMENT";
+  description: string | null;
+  instructions: {
+    overview: string | null;
+    tasks: Array<{ title: string; description: string }>;
+    criteria: Array<{ title: string; points: number; description: string }>;
+  };
+  students: InstructorAssignmentDetailStudent[];
+  counts: {
+    submitted: number;
+    needsGrading: number;
+    notSubmitted: number;
+  };
+}
+
+export interface InstructorAssignmentDetailsResponse {
+  success: boolean;
+  assignment?: InstructorAssignmentDetails;
+  error?: string;
+}
+
+export interface InstructorGradeSubmissionResponse {
+  success: boolean;
+  error?: string;
+}
+
+function readAssignmentInstructions(value: Prisma.JsonValue | null) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { overview: null, tasks: [], criteria: [] };
+  }
+
+  const overview = typeof value.overview === "string" ? value.overview : null;
+  const tasks = Array.isArray(value.tasks)
+    ? value.tasks.flatMap((task) => {
+        if (!task || typeof task !== "object" || Array.isArray(task)) return [];
+        return typeof task.title === "string" && typeof task.desc === "string"
+          ? [{ title: task.title, description: task.desc }]
+          : [];
+      })
+    : [];
+  const criteria = Array.isArray(value.rubric)
+    ? value.rubric.flatMap((criterion) => {
+        if (!criterion || typeof criterion !== "object" || Array.isArray(criterion)) return [];
+        return typeof criterion.criterion === "string" &&
+          typeof criterion.maxPts === "number" &&
+          typeof criterion.desc === "string"
+          ? [{ title: criterion.criterion, points: criterion.maxPts, description: criterion.desc }]
+          : [];
+      })
+    : [];
+
+  return { overview, tasks, criteria };
+}
+
+export async function getInstructorRoster(): Promise<InstructorRosterResponse> {
+  const session = await getServerSession();
+  if (!session) {
+    return { success: false, error: "Your instructor session could not be verified. Please sign in again." };
+  }
+  if (session.user.role !== "instructor") {
+    return { success: false, error: "You are not authorized to view this instructor roster." };
+  }
+
+  try {
+    const assignedCourses = await prisma.course.findMany({
+      where: { instructorId: session.user.id },
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        enrollments: {
+          where: { status: "ENROLLED" },
+          select: {
+            student: {
+              select: {
+                id: true,
+                externalId: true,
+                name: true,
+                email: true,
+                program: true,
+                role: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { code: "asc" },
+    });
+
+    const roster = new Map<string, {
+      id: string;
+      name: string;
+      email: string;
+      program: string | null;
+      courses: Array<{ id: string; code: string; name: string }>;
+    }>();
+
+    const courses = assignedCourses.map((course) => {
+      const enrolledStudents = course.enrollments
+        .map((enrollment) => enrollment.student)
+        .filter((student) => student.role === "STUDENT");
+
+      for (const student of enrolledStudents) {
+        const existing = roster.get(student.id);
+        const enrolledCourse = { id: course.id, code: course.code, name: course.title };
+        if (existing) {
+          existing.courses.push(enrolledCourse);
+        } else {
+          roster.set(student.id, {
+            id: student.externalId || student.id,
+            name: student.name,
+            email: student.email,
+            program: student.program,
+            courses: [enrolledCourse],
+          });
+        }
+      }
+
+      return {
+        id: course.id,
+        code: course.code,
+        name: course.title,
+        studentCount: new Set(enrolledStudents.map((student) => student.id)).size,
+      };
+    });
+
+    const students = Array.from(roster.values())
+      .map((student) => ({
+        ...student,
+        courses: student.courses.sort((a, b) => a.code.localeCompare(b.code)),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    return { success: true, courses, students };
+  } catch (error) {
+    console.error("[getInstructorRoster error]:", error);
+    return { success: false, error: "Unable to load instructor student records. Please try again." };
+  }
+}
+
+export async function getInstructorAssignmentDetails(input: {
+  assignmentId?: string;
+  title: string;
+  courseCode: string;
+}): Promise<InstructorAssignmentDetailsResponse> {
+  const session = await getServerSession();
+  if (!session) {
+    return { success: false, error: "Your instructor session could not be verified. Please sign in again." };
+  }
+  if (session.user.role !== "instructor") {
+    return { success: false, error: "You are not authorized to view this assignment." };
+  }
+  if (
+    !input ||
+    typeof input.title !== "string" ||
+    typeof input.courseCode !== "string" ||
+    (input.assignmentId !== undefined && typeof input.assignmentId !== "string") ||
+    !input.title.trim() ||
+    !input.courseCode.trim()
+  ) {
+    return { success: false, error: "Assignment details are incomplete." };
+  }
+
+  try {
+    const identifiers: Prisma.AssignmentWhereInput[] = [{ title: input.title.trim() }];
+    const assignmentId = input.assignmentId?.trim();
+    if (assignmentId) {
+      identifiers.push({ id: assignmentId }, { slug: assignmentId });
+    }
+
+    const assignment = await prisma.assignment.findFirst({
+      where: {
+        course: { is: { instructorId: session.user.id, code: input.courseCode.trim() } },
+        OR: identifiers,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        instructionsJson: true,
+        type: true,
+        dueDate: true,
+        maxScore: true,
+        weightPct: true,
+        course: {
+          select: {
+            code: true,
+            title: true,
+            enrollments: {
+              where: { status: "ENROLLED" },
+              select: {
+                student: {
+                  select: {
+                    id: true,
+                    externalId: true,
+                    name: true,
+                    email: true,
+                    role: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        submissions: {
+          where: { isLatest: true },
+          orderBy: { submittedAt: "desc" },
+          select: {
+            id: true,
+            studentId: true,
+            fileName: true,
+            fileSizeLabel: true,
+            storageKey: true,
+            storageUrl: true,
+            comments: true,
+            submittedAt: true,
+            status: true,
+            score: true,
+            maxScore: true,
+            feedback: true,
+            gradeLabel: true,
+            student: {
+              select: {
+                id: true,
+                externalId: true,
+                name: true,
+                email: true,
+                role: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      return { success: false, error: "This assignment was not found in a course you manage." };
+    }
+
+    const students = new Map<string, InstructorAssignmentDetailStudent>();
+    for (const enrollment of assignment.course.enrollments) {
+      const student = enrollment.student;
+      if (student.role !== "STUDENT") continue;
+      students.set(student.id, {
+        id: student.externalId || student.id,
+        name: student.name,
+        email: student.email,
+        status: "NOT_SUBMITTED",
+        submission: null,
+      });
+    }
+
+    for (const submission of assignment.submissions) {
+      if (submission.student.role !== "STUDENT" || students.get(submission.studentId)?.submission) continue;
+      students.set(submission.studentId, {
+        id: submission.student.externalId || submission.student.id,
+        name: submission.student.name,
+        email: submission.student.email,
+        status: submission.status === "SUBMITTED" || submission.status === "RESUBMITTED"
+          ? "NEEDS_GRADING"
+          : "GRADED",
+        submission: {
+          id: submission.id,
+          fileName: submission.fileName,
+          fileSize: submission.fileSizeLabel,
+          storageUrl: submission.storageUrl || (
+            submission.storageKey ? `/api/submissions/${submission.id}/file` : null
+          ),
+          comments: submission.comments,
+          submittedAt: submission.submittedAt.toISOString(),
+          status: submission.status,
+          score: submission.score,
+          maxScore: submission.maxScore,
+          feedback: submission.feedback,
+          gradeLabel: submission.gradeLabel,
+        },
+      });
+    }
+
+    const roster = Array.from(students.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const submitted = roster.filter((student) => student.submission !== null).length;
+    const needsGrading = roster.filter((student) => student.status === "NEEDS_GRADING").length;
+    const notSubmitted = roster.filter((student) => student.status === "NOT_SUBMITTED").length;
+
+    return {
+      success: true,
+      assignment: {
+        id: assignment.id,
+        title: assignment.title,
+        courseCode: assignment.course.code,
+        courseName: assignment.course.title,
+        dueDate: assignment.dueDate.toISOString(),
+        maxScore: assignment.maxScore,
+        weightPct: assignment.weightPct,
+        type: assignment.type,
+        description: assignment.description,
+        instructions: readAssignmentInstructions(assignment.instructionsJson),
+        students: roster,
+        counts: { submitted, needsGrading, notSubmitted },
+      },
+    };
+  } catch (error) {
+    console.error("[getInstructorAssignmentDetails error]:", error);
+    return { success: false, error: "Unable to load assignment submissions. Please try again." };
+  }
+}
+
+export async function saveInstructorAssignmentGrade(input: {
+  submissionId: string;
+  score: number;
+  feedback: string;
+}): Promise<InstructorGradeSubmissionResponse> {
+  const session = await getServerSession();
+  if (!session) {
+    return { success: false, error: "Your instructor session could not be verified. Please sign in again." };
+  }
+  if (session.user.role !== "instructor") {
+    return { success: false, error: "You are not authorized to grade this submission." };
+  }
+  if (
+    !input ||
+    typeof input.submissionId !== "string" ||
+    !input.submissionId.trim() ||
+    typeof input.score !== "number" ||
+    !Number.isFinite(input.score) ||
+    typeof input.feedback !== "string"
+  ) {
+    return { success: false, error: "Enter a valid mark and feedback before saving." };
+  }
+  if (input.feedback.length > 5000) {
+    return { success: false, error: "Feedback must be 5,000 characters or fewer." };
+  }
+
+  try {
+    const submission = await prisma.assignmentSubmission.findFirst({
+      where: {
+        id: input.submissionId.trim(),
+        isLatest: true,
+        assignment: {
+          is: {
+            course: { is: { instructorId: session.user.id } },
+          },
+        },
+      },
+      select: {
+        id: true,
+        studentId: true,
+        assignmentId: true,
+        status: true,
+        student: { select: { role: true } },
+        assignment: {
+          select: {
+            title: true,
+            type: true,
+            maxScore: true,
+            weightPct: true,
+            courseId: true,
+          },
+        },
+      },
+    });
+
+    if (!submission || submission.student.role !== "STUDENT") {
+      return { success: false, error: "This submission was not found in a course you manage." };
+    }
+    if (submission.status !== "SUBMITTED" && submission.status !== "RESUBMITTED") {
+      return { success: false, error: "This submission no longer needs grading." };
+    }
+    if (
+      submission.assignment.maxScore <= 0 ||
+      input.score < 0 ||
+      input.score > submission.assignment.maxScore
+    ) {
+      return { success: false, error: `Enter a mark from 0 to ${submission.assignment.maxScore}.` };
+    }
+
+    const percentage = (input.score / submission.assignment.maxScore) * 100;
+    const gradeLabel = percentage >= 85
+      ? "High Distinction (HD)"
+      : percentage >= 75
+        ? "Distinction (D)"
+        : percentage >= 65
+          ? "Credit (C)"
+          : percentage >= 50
+            ? "Pass (P)"
+            : "Fail (F)";
+    const feedback = input.feedback.trim() || null;
+    const roundedPercentage = Math.round(percentage);
+    const weightPct = submission.assignment.type === "ASSESSMENT"
+      ? submission.assignment.weightPct
+      : null;
+
+    await prisma.$transaction(async (transaction) => {
+      await transaction.assignmentSubmission.update({
+        where: { id: submission.id },
+        data: {
+          status: "GRADED",
+          score: input.score,
+          maxScore: submission.assignment.maxScore,
+          gradeLabel,
+          feedback,
+          gradedAt: new Date(),
+          gradedById: session.user.id,
+        },
+      });
+      await transaction.gradeRecord.upsert({
+        where: {
+          studentId_assignmentId: {
+            studentId: submission.studentId,
+            assignmentId: submission.assignmentId,
+          },
+        },
+        create: {
+          studentId: submission.studentId,
+          courseId: submission.assignment.courseId,
+          assignmentId: submission.assignmentId,
+          awardedById: session.user.id,
+          itemTitle: submission.assignment.title,
+          category: submission.assignment.type === "ASSESSMENT" ? "Assessment" : "Assignment",
+          score: input.score,
+          maxScore: submission.assignment.maxScore,
+          percentage: roundedPercentage,
+          weightPct,
+          gradeLabel,
+          feedback,
+          isReleased: true,
+        },
+        update: {
+          awardedById: session.user.id,
+          score: input.score,
+          maxScore: submission.assignment.maxScore,
+          percentage: roundedPercentage,
+          weightPct,
+          gradeLabel,
+          feedback,
+          isReleased: true,
+          releasedAt: new Date(),
+        },
+      });
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error("[saveInstructorAssignmentGrade error]:", error);
+    return { success: false, error: "Unable to save this grade. Please try again." };
   }
 }

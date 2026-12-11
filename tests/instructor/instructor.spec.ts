@@ -21,14 +21,51 @@ test.describe('Instructor Portal Comprehensive Workflows', () => {
     // Students
     await page.getByRole('navigation').getByRole('button', { name: 'Students' }).click();
     await expect(page.getByRole('heading', { name: 'Students', exact: true })).toBeVisible();
+    const allStudentsCard = page.getByRole('button', { name: /All Students/ });
+    await expect(allStudentsCard).toBeVisible();
+    const allStudentCount = Number(await allStudentsCard.locator('span').nth(1).innerText());
+    const allRows = page.locator('tbody tr:has(.student-name)');
+    await expect(allRows).toHaveCount(allStudentCount);
+    const studentNames = await page.locator('tbody tr .student-name').evaluateAll((names) =>
+      names.map((name) => (name.textContent || '').trim())
+    );
+    expect(studentNames).toEqual([...studentNames].sort((a, b) => a.localeCompare(b)));
+    const studentIds = await page.locator('tbody tr:has(.student-name) td:nth-child(2)').allTextContents();
+    expect(new Set(studentIds.map((id) => id.trim())).size).toBe(allStudentCount);
+
+    const courseLabels = await page.locator('button[aria-label^="Select "]').evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute('aria-label') || '')
+    );
+    const populatedCourseLabel = courseLabels.find((label) => Number(label.match(/, (\d+) enrolled students$/)?.[1]) > 0);
+    expect(populatedCourseLabel).toBeTruthy();
+    const courseCard = page.getByRole('button', { name: populatedCourseLabel!, exact: true });
+    await courseCard.click();
+    await expect(courseCard).toHaveAttribute('aria-pressed', 'true');
+    const selectedCourseCode = await courseCard.locator('span.font-bold').innerText();
+    await expect(page.getByRole('heading', { name: `${selectedCourseCode} students`, exact: true })).toBeVisible();
+
+    const firstFilteredStudent = page.locator('tbody tr .student-name').first();
+    const firstFilteredName = (await firstFilteredStudent.innerText()).trim();
+    const studentSearch = page.getByRole('searchbox', { name: 'Search students by name or student ID' });
+    await studentSearch.fill(firstFilteredName);
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('button', { name: `View profile for ${firstFilteredName}` }).click();
+    await expect(page.getByRole('heading', { name: firstFilteredName, exact: true })).toBeVisible();
+    await expect(page.getByText('Enrolled subjects', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Back to Students/ }).click();
+    await allStudentsCard.click();
 
     // Assignments
     await page.getByRole('navigation').getByRole('button', { name: 'Assignments' }).click();
     await expect(page.getByRole('heading', { name: 'Assignments', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Select All Assignments/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Needs Grading', exact: true })).toBeVisible();
 
     // Quizzes
     await page.getByRole('navigation').getByRole('button', { name: 'Quizzes' }).click();
-    await expect(page.getByRole('heading', { name: 'Quizzes & Assessments', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Quizzes', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ICT301/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: /ICT272/ })).toHaveAttribute('aria-expanded', 'false');
 
     // Learning Materials
     await page.getByRole('navigation').getByRole('button', { name: 'Learning Materials' }).click();
@@ -62,9 +99,35 @@ test.describe('Instructor Portal Comprehensive Workflows', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('Assignment blocks select courses, filter grading state, and open details', async ({ page }) => {
+    await page.getByRole('navigation').getByRole('button', { name: 'Assignments' }).click();
+    const allAssignmentsCard = page.getByRole('button', { name: /^Select All Assignments/ });
+    const ict301Card = page.locator('button[aria-label^="Select ICT301,"]');
+
+    await expect(allAssignmentsCard).toBeVisible();
+    await expect(ict301Card).toBeVisible();
+    await expect(ict301Card).toContainText('Information Technology Project 1');
+    await ict301Card.click();
+    await expect(ict301Card).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'ICT301', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Needs Grading', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Needs Grading', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Grading Complete', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Grading Complete', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+
+    const assignmentTitle = 'Milestone 1: Project Proposal & Scope Charter';
+    await page.getByRole('button', { name: assignmentTitle, exact: true }).click();
+    await expect(page.getByRole('heading', { name: assignmentTitle, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Back to Assignments/ }).click();
+    await allAssignmentsCard.click();
+    await expect(allAssignmentsCard).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('Quiz management: Create new quiz and view details', async ({ page }) => {
     await page.getByRole('navigation').getByRole('button', { name: 'Quizzes' }).click();
-    await expect(page.getByRole('heading', { name: 'Quizzes & Assessments', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Quizzes', exact: true })).toBeVisible();
 
     // Click "New Quiz"
     await page.getByRole('button', { name: 'New Quiz' }).click();
@@ -79,18 +142,19 @@ test.describe('Instructor Portal Comprehensive Workflows', () => {
     await expect(page.getByRole('heading', { name: quizTitle })).toBeVisible();
 
     // Click "View Details"
-    await page.getByRole('heading', { name: quizTitle }).locator('..').getByRole('button', { name: 'View Details' }).click();
+    await page.getByRole('heading', { name: quizTitle }).locator('xpath=../..').getByRole('button', { name: 'View Details' }).click();
     await expect(page.getByRole('heading', { name: quizTitle })).toBeVisible();
     await expect(page.getByText('← Back to Quizzes')).toBeVisible();
 
     // Click Back
     await page.getByText('← Back to Quizzes').click();
-    await expect(page.getByRole('heading', { name: 'Quizzes & Assessments', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Quizzes', exact: true })).toBeVisible();
   });
 
   test('Learning materials: Upload new material and preview', async ({ page }) => {
     await page.getByRole('navigation').getByRole('button', { name: 'Learning Materials' }).click();
     await expect(page.getByRole('heading', { name: 'Learning Materials', exact: true })).toBeVisible();
+    await expect(page.getByText('General Resources', { exact: true })).toHaveCount(0);
 
     // Open upload modal
     await page.getByRole('button', { name: 'Upload Material' }).click();
@@ -101,7 +165,7 @@ test.describe('Instructor Portal Comprehensive Workflows', () => {
     await page.getByPlaceholder(/Week 5/i).fill(matTitle);
     await page.getByRole('button', { name: 'Upload', exact: true }).click();
 
-    // Verify uploaded material card heading appears
+    // The uploaded material appears in its open course and week section
     await expect(page.getByRole('heading', { name: matTitle })).toBeVisible();
 
     // Preview uploaded material

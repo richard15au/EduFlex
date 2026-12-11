@@ -748,12 +748,14 @@ export default function AdminUserManagement({
   pending: controlledPending,
   setPending: controlledSetPending,
   initialModal = null,
+  showPending = false,
 }: {
   users?: User[];
   setUsers?: React.Dispatch<React.SetStateAction<User[]>>;
   pending?: PendingItem[];
   setPending?: React.Dispatch<React.SetStateAction<PendingItem[]>>;
   initialModal?: AdminUserModal;
+  showPending?: boolean;
 } = {}) {
   const [internalUsers, setInternalUsers] = useState<User[]>(INITIAL_USERS);
   const [internalPending, setInternalPending] = useState<PendingItem[]>(INITIAL_PENDING);
@@ -765,7 +767,7 @@ export default function AdminUserManagement({
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All Roles");
-  const [statusFilter, setStatusFilter] = useState("All Status");
+  const [statusFilter, setStatusFilter] = useState(showPending ? "Pending" : "All Status");
 
   const [modal, setModal] = useState<AdminUserModal>(initialModal);
 

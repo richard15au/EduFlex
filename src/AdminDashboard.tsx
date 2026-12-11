@@ -784,7 +784,6 @@ function AdminDashboardHome({
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">Total Students</p>
             <p className="text-2xl font-extrabold text-gray-900 leading-none">{totalStudents}</p>
-            <p className="text-xs text-gray-500 mt-1">Active student accounts</p>
           </div>
         </button>
 
@@ -812,12 +811,11 @@ function AdminDashboardHome({
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">Instructors</p>
             <p className="text-2xl font-extrabold text-gray-900 leading-none">{totalInstructors}</p>
-            <p className="text-xs text-gray-500 mt-1">Teaching faculty</p>
           </div>
         </button>
 
         <button
-          onClick={() => setActive("enrollment")}
+          onClick={() => setActive("pending-approvals")}
           className="w-full text-left bg-orange-50 border border-orange-200 shadow-sm rounded-2xl p-4 flex items-start gap-3 hover:shadow-md hover:border-orange-300 transition-all cursor-pointer"
         >
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-orange-100 text-orange-600">
@@ -826,7 +824,6 @@ function AdminDashboardHome({
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-orange-700 opacity-70 mb-0.5">Pending Approvals</p>
             <p className="text-2xl font-extrabold text-orange-800 leading-none">{pendingRequestsCount}</p>
-            <p className="text-xs text-orange-600 mt-1">Requires review</p>
           </div>
         </button>
       </div>
@@ -869,7 +866,7 @@ function AdminDashboardHome({
                 </button>
               )}
               <button
-                onClick={() => setActive("users")}
+                onClick={() => setActive("pending-approvals")}
                 className="text-xs text-blue-600 hover:underline font-medium cursor-pointer"
               >
                 View All &gt;
@@ -4639,14 +4636,17 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
             onQuickAction={handleQuickAction}
           />
         );
+      case "pending-approvals":
       case "users":
         return (
           <AdminUserManagement
+            key={active}
+            showPending={active === "pending-approvals"}
             users={users as unknown as AdminUserManagementUser[]}
             setUsers={setUsers as unknown as React.Dispatch<React.SetStateAction<AdminUserManagementUser[]>>}
             pending={pending}
             setPending={setPending}
-            initialModal={userModalAction}
+            initialModal={active === "users" ? userModalAction : null}
           />
         );
       case "courses":
@@ -4732,7 +4732,7 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
   return (
     <div className={`min-h-screen ${theme === "Dark" ? "dark bg-[#0b0f19] text-gray-100" : "bg-gray-50 text-gray-900"}`} style={{ fontFamily: "'Outfit', sans-serif" }}>
       <AdminSidebar
-        active={active}
+        active={active === "pending-approvals" ? "users" : active}
         setActive={(nav) => {
           setActive(nav);
           setMobileOpen(false);
