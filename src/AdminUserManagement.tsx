@@ -282,7 +282,7 @@ function ViewUserModal({ user, onClose, onEdit }: { user: User; onClose: () => v
                 <StatusBadge status={user.status} />
               </div>
             </div>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
+            <button aria-label="Dismiss dialog" onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
               <IconX className="w-5 h-5" />
             </button>
           </div>
@@ -422,7 +422,7 @@ function UserFormModal({
               <h2 className="text-base font-bold text-gray-900">{isEdit ? "Edit User" : "Add New User"}</h2>
               <p className="text-xs text-gray-400 mt-0.5">{isEdit ? `Editing ${user!.name}` : "Create a new user account"}</p>
             </div>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors">
+            <button aria-label="Dismiss dialog" onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors">
               <IconX className="w-5 h-5" />
             </button>
           </div>
@@ -646,6 +646,8 @@ function RowActions({
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
+        aria-label={`More actions for ${user.name}`}
+        aria-expanded={open}
         className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
       >
         <IconMoreVertical className="w-4 h-4" />
@@ -653,7 +655,7 @@ function RowActions({
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 py-1 w-44 overflow-hidden">
+          <div className="admin-row-menu absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-20 py-1 w-44 overflow-hidden">
             <button onClick={() => { setOpen(false); onView(); }}
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
               <IconEye className="w-4 h-4 text-gray-400" /> View Details
@@ -704,6 +706,7 @@ function StatCard({
   return (
     <div
       role="button"
+      aria-pressed={active}
       tabIndex={0}
       aria-label={`${title}: ${value}`}
       onClick={onClick}
@@ -1002,7 +1005,7 @@ export default function AdminUserManagement({
           <span>Admin</span><span>/</span>
           <span className="text-gray-600">User Management</span>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="admin-title-row flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
             <p className="text-sm text-gray-500 mt-0.5">Manage students, instructors, and user accounts.</p>
@@ -1019,7 +1022,7 @@ export default function AdminUserManagement({
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="admin-metrics grid grid-cols-2 mb-5">
         <StatCard
           title="Total Users"
           value={`${users.length.toLocaleString()}`}
@@ -1112,7 +1115,7 @@ export default function AdminUserManagement({
 
       {/* User Table */}
       {(statusFilter !== "Pending" || filtered.length > 0) && (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden mb-5">
+        <div className="admin-directory bg-white rounded-2xl border border-gray-200 shadow-sm mb-5">
           {/* Table header */}
           <div className="grid bg-gray-50 border-b border-gray-100 px-5 py-3 gap-3"
             style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 1.4fr 80px" }}>
@@ -1212,7 +1215,7 @@ export default function AdminUserManagement({
         <div className="bg-white rounded-2xl border border-orange-200 shadow-sm overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-orange-100 bg-orange-50/50">
             <div className="flex items-center gap-2">
-              <p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest">Pending Approvals</p>
+              <p className="admin-section-title">Pending Approvals</p>
               <span className="text-[10px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded-full">
                 {statusFilter === "Pending" ? filteredPending.length : pending.length}
               </span>
@@ -1230,57 +1233,59 @@ export default function AdminUserManagement({
             </div>
           </div>
 
-          {/* Table header */}
-          <div className="grid bg-gray-50/80 border-b border-gray-100 px-5 py-3 gap-3"
-            style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 180px" }}>
-            {["Name", "Role", "Request", "Submitted", "Actions"].map((h) => (
-              <p key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</p>
+          <div className="admin-directory">
+            {/* Table header */}
+            <div className="grid bg-gray-50/80 border-b border-gray-100 px-5 py-3 gap-3"
+              style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 180px" }}>
+              {["Name", "Role", "Request", "Submitted", "Actions"].map((h) => (
+                <p key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</p>
+              ))}
+            </div>
+
+            {(statusFilter === "Pending" ? filteredPending : pending).map((p) => (
+              <div
+                key={p.id}
+                className="grid items-center px-5 py-3.5 border-b border-gray-100 last:border-0 hover:bg-orange-50/20 transition-colors gap-3"
+                style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 180px" }}
+              >
+                {/* Name */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-700 text-xs font-bold shrink-0">
+                    {p.initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-800 truncate">{p.name}</p>
+                    <p className="text-[10px] text-gray-400 truncate">{p.email}</p>
+                  </div>
+                </div>
+
+                {/* Role */}
+                <div><RoleBadge role={p.role} /></div>
+
+                {/* Action */}
+                <p className="text-sm text-gray-600 truncate">{p.action}</p>
+
+                {/* Submitted */}
+                <p className="text-xs text-gray-400">{p.submitted}</p>
+
+                {/* Actions */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => setModal({ type: "confirmPending", variant: "approve", pendingId: p.id, name: p.name })}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <IconCheck className="w-3.5 h-3.5 shrink-0" /> Approve
+                  </button>
+                  <button
+                    onClick={() => setModal({ type: "confirmPending", variant: "reject", pendingId: p.id, name: p.name })}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <IconXCircle className="w-3.5 h-3.5 shrink-0" /> Reject
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
-
-          {(statusFilter === "Pending" ? filteredPending : pending).map((p) => (
-            <div
-              key={p.id}
-              className="grid items-center px-5 py-3.5 border-b border-gray-100 last:border-0 hover:bg-orange-50/20 transition-colors gap-3"
-              style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 180px" }}
-            >
-              {/* Name */}
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-700 text-xs font-bold shrink-0">
-                  {p.initials}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-800 truncate">{p.name}</p>
-                  <p className="text-[10px] text-gray-400 truncate">{p.email}</p>
-                </div>
-              </div>
-
-              {/* Role */}
-              <div><RoleBadge role={p.role} /></div>
-
-              {/* Action */}
-              <p className="text-sm text-gray-600 truncate">{p.action}</p>
-
-              {/* Submitted */}
-              <p className="text-xs text-gray-400">{p.submitted}</p>
-
-              {/* Actions */}
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setModal({ type: "confirmPending", variant: "approve", pendingId: p.id, name: p.name })}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap"
-                >
-                  <IconCheck className="w-3.5 h-3.5 shrink-0" /> Approve
-                </button>
-                <button
-                  onClick={() => setModal({ type: "confirmPending", variant: "reject", pendingId: p.id, name: p.name })}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap"
-                >
-                  <IconXCircle className="w-3.5 h-3.5 shrink-0" /> Reject
-                </button>
-              </div>
-            </div>
-          ))}
         </div>
       )}
 
