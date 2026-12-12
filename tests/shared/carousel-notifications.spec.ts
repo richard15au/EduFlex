@@ -15,27 +15,14 @@ test.describe('Carousel & Announcement Ticker Notifications Verification', () =>
     await expect(page.getByLabel('Announcements', { exact: true })).toBeVisible();
   });
 
-  test('Admin Portal: Notice ticker has slow animation, navigates on click, and pauses on focus', async ({ page }) => {
+  test('Admin dashboard uses the header notification control without a duplicate notice ticker', async ({ page }) => {
     await loginAs(page, 'admin');
     await expect(page).toHaveURL(/\/admin$/);
 
-    const tickerContainer = page.locator('.marquee-container').first();
-    await expect(tickerContainer).toBeVisible();
-
-    const tickerText = tickerContainer.locator('.marquee-text');
-    await expect(tickerText).toBeVisible();
-
-    // Verify 52s duration
-    const animDuration = await tickerText.evaluate((el) => window.getComputedStyle(el).animationDuration);
-    expect(animDuration).toBe('52s');
-
-    // Focus pauses animation
-    await tickerContainer.focus();
-    const playState = await tickerText.evaluate((el) => window.getComputedStyle(el).animationPlayState);
-    expect(playState).toBe('paused');
-
-    // Click navigates to announcements
-    await tickerContainer.click();
+    await expect(page.locator('.marquee-container')).toHaveCount(0);
+    const announcements = page.getByRole('banner').getByRole('button', { name: 'Announcements', exact: true });
+    await expect(announcements).toBeVisible();
+    await announcements.click();
     await expect(page.getByRole('heading', { name: 'Announcements', exact: true })).toBeVisible();
   });
 

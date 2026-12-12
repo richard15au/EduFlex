@@ -252,28 +252,28 @@ function AdminSidebar({
         />
       )}
       <aside
-        className={`fixed top-0 left-0 h-full flex flex-col z-50 md:z-30 transition-all duration-300 ${w} ${
+        className={`admin-sidebar fixed top-0 left-0 h-full flex flex-col z-50 md:z-30 transition-all duration-300 ${w} ${
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full md:translate-x-0"
         }`}
-        style={{ background: "#1a3a9e" }}
       >
         {/* Branding */}
-        <div className={`flex items-center pt-5 pb-4 border-b border-white/10 ${collapsed ? "justify-center px-0" : "px-4 gap-2"}`}>
+        <div className={`admin-brand flex items-center border-b ${collapsed ? "justify-center px-0" : "px-4 gap-2"}`}>
           {collapsed ? (
             <button
               onClick={() => setCollapsed(false)}
               className="text-white hover:text-blue-200 transition-colors flex flex-col items-center gap-1 cursor-pointer"
               title="Expand sidebar"
+              aria-label="Expand sidebar"
             >
               <IconGraduationCap className="w-7 h-7" />
               <span className="text-[8px] font-bold tracking-wider text-blue-300">EF</span>
             </button>
           ) : (
             <>
-              <IconGraduationCap className="w-6 h-6 text-white shrink-0" />
+              <IconGraduationCap className="admin-brand-mark shrink-0" />
               <div className="flex-1 overflow-hidden">
-                <p className="text-white font-bold text-base tracking-tight leading-none truncate">EduFlex</p>
-                <p className="text-blue-200 text-[10px] mt-0.5 truncate">Administration Portal</p>
+                <p className="admin-wordmark font-bold tracking-tight leading-none truncate">EduFlex</p>
+                <p className="admin-brand-caption mt-0.5 truncate">Administration Portal</p>
               </div>
               <button
                 onClick={() => setCollapsed(true)}
@@ -295,7 +295,7 @@ function AdminSidebar({
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-2 py-3 overflow-y-auto space-y-0.5">
+        <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-1">
           {adminNavItems.map((item) => {
             const isActive = active === item.id;
             return (
@@ -305,10 +305,11 @@ function AdminSidebar({
                   setActive(item.id);
                   setMobileOpen?.(false);
                 }}
+                aria-current={isActive ? "page" : undefined}
                 title={collapsed ? item.label : undefined}
                 className={`w-full flex items-center rounded-lg transition-all duration-150 text-left cursor-pointer
                   ${collapsed ? "justify-center px-0 py-3" : "gap-3 px-3 py-2.5"}
-                  ${isActive ? "bg-white/20 text-white font-semibold" : "text-blue-100 hover:bg-white/10 hover:text-white"}`}
+                  ${isActive ? "admin-nav-active font-semibold" : "admin-nav-link"}`}
               >
                 {item.icon}
                 {!collapsed && <span className="text-sm truncate">{item.label}</span>}
@@ -333,7 +334,7 @@ function AdminSidebar({
         {/* Logout */}
         {!collapsed && (
           <div className="px-2 py-4 border-t border-white/10">
-            <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white transition-all duration-150 cursor-pointer">
+            <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium admin-nav-link transition-all duration-150 cursor-pointer">
               <IconLogout />
               <span>Logout</span>
             </button>
@@ -438,7 +439,7 @@ function AdminHeader({
 
   return (
     <header
-      className="fixed top-0 right-0 h-16 bg-white border-b border-gray-200 flex items-center justify-between px-3 sm:px-6 gap-2 sm:gap-4 z-20 transition-all duration-300"
+      className="admin-topbar fixed top-0 right-0 h-16 bg-white border-b border-gray-200 flex items-center justify-between px-3 sm:px-6 gap-2 sm:gap-4 z-20 transition-all duration-300"
       style={{ left: sidebarW }}
     >
       {/* Mobile hamburger button */}
@@ -451,7 +452,7 @@ function AdminHeader({
         <IconMenu className="w-5 h-5" />
       </button>
 
-      <div className="flex-1 relative max-w-2xl min-w-0" ref={searchRef}>
+      <div className="admin-search flex-1 relative min-w-0" ref={searchRef}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -475,6 +476,7 @@ function AdminHeader({
               if (query.trim().length > 0) setIsOpen(true);
             }}
             onKeyDown={handleKeyDown}
+            aria-label="Global search"
             placeholder="Search users, courses, enrollments, reports, messages..."
             className="w-full pl-9 pr-24 py-2 bg-gray-100 rounded-full text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
           />
@@ -549,7 +551,7 @@ function AdminHeader({
         )}
       </div>
 
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="admin-header-actions flex items-center shrink-0">
         <button
           type="button"
           onClick={onToggleTheme}
@@ -614,11 +616,11 @@ function AdminHeader({
           className="flex items-center gap-2 pl-3 border-l border-gray-200 hover:opacity-80 transition-opacity cursor-pointer text-left"
           title="System Settings & Profile"
         >
-          <div className="hidden sm:block text-right">
+          <div className="admin-profile-name text-right">
             <p className="text-sm font-semibold text-gray-800 leading-tight">{userName}</p>
             <p className="text-xs text-gray-500">Administrator</p>
           </div>
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "#7c3aed" }}>
+          <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "var(--admin-brand)" }}>
             {userInitials}
           </div>
         </button>
@@ -644,7 +646,7 @@ function PageHeader({
   breadcrumb: string; title: string; subtitle: string; action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between mb-6">
+    <div className="admin-title-row flex items-start justify-between mb-6">
       <div>
         <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
           <span>Admin</span><span>/</span>
@@ -669,7 +671,7 @@ function Badge({ label, variant = "blue" }: { label: string; variant?: BadgeVari
     orange: "bg-orange-50 text-orange-700",
     gray:   "bg-gray-100 text-gray-600",
   };
-  return <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${map[variant] ?? map.gray}`}>{label}</span>;
+  return <span className={`admin-badge text-xs font-semibold px-2.5 py-0.5 rounded-full ${map[variant] ?? map.gray}`}>{label}</span>;
 }
 
 function Th({ children }: { children: React.ReactNode }) {
@@ -687,7 +689,6 @@ function AdminDashboardHome({
   pending,
   courses,
   enrollments,
-  announcements,
   onApprovePending,
   onApproveAllPending,
   onRejectPending,
@@ -699,7 +700,6 @@ function AdminDashboardHome({
   pending: AdminPendingItem[];
   courses: AdminCourse[];
   enrollments: AdminEnrollmentRecord[];
-  announcements: AdminAnnouncementItem[];
   onApprovePending: (id: string) => void;
   onApproveAllPending?: () => void;
   onRejectPending: (id: string) => void;
@@ -711,8 +711,6 @@ function AdminDashboardHome({
   const activeCourses = courses.filter((c) => c.status === "Active").length;
   const totalInstructors = users.filter((u) => u.role === "Instructor").length;
   const pendingRequestsCount = pending.length;
-
-  const latestAnnouncement = announcements.find((a) => a.status === "Published") ?? announcements[0];
 
   const quickActions = [
     { label: "Add New User",      icon: <IconUserPlus className="w-5 h-5" />,   bg: "bg-blue-50 text-blue-700",   action: () => onQuickAction("addUser") },
@@ -729,7 +727,7 @@ function AdminDashboardHome({
           <span>Admin</span><span>/</span>
           <span className="text-gray-600">Dashboard Overview</span>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="admin-title-row flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
             <p className="text-sm text-gray-500 mt-0.5">Welcome back, {firstName}. Here&apos;s what&apos;s happening today.</p>
@@ -741,39 +739,8 @@ function AdminDashboardHome({
         </div>
       </div>
 
-      {/* Announcement Banner */}
-      <div
-        className="marquee-container rounded-2xl flex items-center gap-4 px-5 py-4 mb-6 overflow-hidden cursor-pointer shadow-sm hover:opacity-95 transition-opacity focus:outline-none focus:ring-2 focus:ring-blue-400 group"
-        style={{ background: "#1a3a9e" }}
-        onClick={() => setActive("announcements")}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setActive("announcements");
-          }
-        }}
-        aria-label="Admin announcements ticker"
-      >
-        <div className="shrink-0 w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center text-yellow-900">
-          <IconAlertCircle className="w-5 h-5" />
-        </div>
-        <div className="flex-1 overflow-hidden">
-          <p className="text-white font-semibold text-sm mb-0.5">Admin Notice</p>
-          <div className="overflow-hidden">
-            <p className="marquee-text text-blue-200 text-sm">
-              {latestAnnouncement?.title ? `${latestAnnouncement.title}: ${latestAnnouncement.desc}` : "Trimester 3 enrollment is now open."} &nbsp;&nbsp; {pending.length} pending approvals requiring review. &nbsp;&nbsp; LMS platform operational.
-            </p>
-          </div>
-        </div>
-        <span className="shrink-0 text-blue-200">
-          <IconChevronRight />
-        </span>
-      </div>
-
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="admin-metrics grid grid-cols-2 mb-5">
         <button
           onClick={() => setActive("users")}
           className="w-full text-left bg-white border border-gray-200 shadow-sm rounded-2xl p-4 flex items-start gap-3 hover:shadow-md hover:border-blue-300 transition-all cursor-pointer"
@@ -832,8 +799,8 @@ function AdminDashboardHome({
       <div className="space-y-5">
         {/* Quick Actions */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-3">Quick Actions</p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <p className="admin-section-title mb-3">Quick Actions</p>
+          <div className="admin-quick-actions grid grid-cols-2 md:grid-cols-4 gap-3">
             {quickActions.map((a) => (
               <button
                 key={a.label}
@@ -849,9 +816,9 @@ function AdminDashboardHome({
 
         {/* Pending Approvals */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+          <div className="admin-panel-heading flex items-center justify-between px-5 py-4 border-b border-gray-100">
             <div className="flex items-center gap-2">
-              <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Pending Approvals</p>
+              <p className="admin-section-title">Pending Approvals</p>
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">{pending.length}</span>
             </div>
             <div className="flex items-center gap-3">
@@ -880,7 +847,7 @@ function AdminDashboardHome({
               <p className="text-xs text-gray-400 mt-0.5">All accounts and registrations have been reviewed.</p>
             </div>
           ) : (
-            <>
+            <div className="admin-directory">
               <div
                 className="grid px-5 py-2.5 bg-gray-50 border-b border-gray-100 gap-4"
                 style={{ gridTemplateColumns: "2fr 1fr 2fr 1fr 100px" }}
@@ -924,14 +891,14 @@ function AdminDashboardHome({
                   </div>
                 </div>
               ))}
-            </>
+            </div>
           )}
         </div>
 
         {/* Recent User Registrations */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Recent User Registrations</p>
+          <div className="admin-panel-heading flex items-center justify-between px-5 py-4 border-b border-gray-100">
+            <p className="admin-section-title">Recent User Registrations</p>
             <button
               onClick={() => setActive("users")}
               className="text-xs text-blue-600 hover:underline font-medium cursor-pointer"
@@ -939,47 +906,49 @@ function AdminDashboardHome({
               View All &gt;
             </button>
           </div>
-          <div
-            className="grid px-5 py-2.5 bg-gray-50 border-b border-gray-100 gap-4"
-            style={{ gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1fr" }}
-          >
-            {["Name", "User ID", "Role", "Status", "Joined"].map((h) => (
-              <p key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</p>
-            ))}
-          </div>
-          {users.slice(0, 5).map((u) => (
+          <div className="admin-directory">
             <div
-              key={u.id}
-              className="grid items-center px-5 py-3.5 border-b border-gray-100 last:border-0 hover:bg-blue-50/30 transition-colors gap-4"
+              className="grid px-5 py-2.5 bg-gray-50 border-b border-gray-100 gap-4"
               style={{ gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1fr" }}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 text-white overflow-hidden ${u.role === "Instructor" ? "bg-purple-500" : "bg-blue-500"}`}>
-                  {u.avatar ? (
-                    <img src={u.avatar} alt={u.name} className="w-full h-full object-cover" />
-                  ) : (
-                    u.name.split(" ").map((n) => n[0]).join("").slice(0, 2)
-                  )}
-                </div>
-                <p className="text-sm font-semibold text-gray-800 truncate">{u.name}</p>
-              </div>
-              <p className="text-xs font-mono text-gray-500 truncate">{u.id}</p>
-              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full w-fit ${u.role === "Instructor" ? "bg-purple-50 text-purple-700" : "bg-blue-50 text-blue-700"}`}>
-                {u.role}
-              </span>
-              <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full w-fit ${u.status === "Active" ? "bg-green-50 text-green-700" : "bg-yellow-50 text-yellow-700"}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${u.status === "Active" ? "bg-green-500" : "bg-yellow-400"}`} />
-                {u.status}
-              </span>
-              <p className="text-xs text-gray-400">{u.joined}</p>
+              {["Name", "User ID", "Role", "Status", "Joined"].map((h) => (
+                <p key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</p>
+              ))}
             </div>
-          ))}
+            {users.slice(0, 5).map((u) => (
+              <div
+                key={u.id}
+                className="grid items-center px-5 py-3.5 border-b border-gray-100 last:border-0 hover:bg-blue-50/30 transition-colors gap-4"
+                style={{ gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1fr" }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 text-white overflow-hidden ${u.role === "Instructor" ? "bg-purple-500" : "bg-blue-500"}`}>
+                    {u.avatar ? (
+                      <img src={u.avatar} alt={u.name} className="w-full h-full object-cover" />
+                    ) : (
+                      u.name.split(" ").map((n) => n[0]).join("").slice(0, 2)
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-gray-800 truncate">{u.name}</p>
+                </div>
+                <p className="text-xs font-mono text-gray-500 truncate">{u.id}</p>
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full w-fit ${u.role === "Instructor" ? "bg-purple-50 text-purple-700" : "bg-blue-50 text-blue-700"}`}>
+                  {u.role}
+                </span>
+                <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full w-fit ${u.status === "Active" ? "bg-green-50 text-green-700" : "bg-yellow-50 text-yellow-700"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${u.status === "Active" ? "bg-green-500" : "bg-yellow-400"}`} />
+                  {u.status}
+                </span>
+                <p className="text-xs text-gray-400">{u.joined}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Course Enrollment Overview */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Course Enrollment Overview</p>
+            <p className="admin-section-title">Course Enrollment Overview</p>
             <button
               onClick={() => setActive("courses")}
               className="text-xs text-blue-600 hover:underline font-medium cursor-pointer"
@@ -1265,72 +1234,74 @@ function AdminCourseManagement({
 
       {/* Courses Table */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <Th>Course Code</Th>
-              <Th>Course Name</Th>
-              <Th>Faculty/School</Th>
-              <Th>Instructor</Th>
-              <Th>Students</Th>
-              <Th>Semester</Th>
-              <Th>Status</Th>
-              <Th>Actions</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageItems.length === 0 ? (
+        <div className="admin-table-scroll">
+          <table className="w-full border-collapse">
+            <thead>
               <tr>
-                <td colSpan={8} className="text-center py-12 text-gray-500">
-                  <p className="text-sm font-semibold">No courses match your criteria</p>
-                  <p className="text-xs text-gray-400 mt-1">Try adjusting your filters or search query.</p>
-                </td>
+                <Th>Course Code</Th>
+                <Th>Course Name</Th>
+                <Th>Faculty/School</Th>
+                <Th>Instructor</Th>
+                <Th>Students</Th>
+                <Th>Semester</Th>
+                <Th>Status</Th>
+                <Th>Actions</Th>
               </tr>
-            ) : (
-              pageItems.map((c) => (
-                <tr key={c.code} className="hover:bg-blue-50/30 transition-colors">
-                  <Td>
-                    <span className="font-mono font-bold text-blue-700 text-xs">{c.code}</span>
-                  </Td>
-                  <Td>
-                    <span className="font-semibold text-gray-800">{c.name}</span>
-                  </Td>
-                  <Td className="text-gray-500">{c.faculty}</Td>
-                  <Td className="text-gray-700">{c.instructor}</Td>
-                  <Td>
-                    <span className="font-semibold">{c.students}</span>
-                    <span className="text-xs text-gray-400">/{c.capacity}</span>
-                  </Td>
-                  <Td className="text-gray-500">{c.semester}</Td>
-                  <Td><Badge label={c.status} variant={statusVariant[c.status]} /></Td>
-                  <Td>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setModalState({ type: "view", course: c })}
-                        className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={() => openEditModal(c)}
-                        className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => setModalState({ type: "delete", course: c })}
-                        className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
-                        title="Delete Course"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </Td>
+            </thead>
+            <tbody>
+              {pageItems.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-12 text-gray-500">
+                    <p className="text-sm font-semibold">No courses match your criteria</p>
+                    <p className="text-xs text-gray-400 mt-1">Try adjusting your filters or search query.</p>
+                  </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                pageItems.map((c) => (
+                  <tr key={c.code} className="hover:bg-blue-50/30 transition-colors">
+                    <Td>
+                      <span className="font-mono font-bold text-blue-700 text-xs">{c.code}</span>
+                    </Td>
+                    <Td>
+                      <span className="font-semibold text-gray-800">{c.name}</span>
+                    </Td>
+                    <Td className="text-gray-500">{c.faculty}</Td>
+                    <Td className="text-gray-700">{c.instructor}</Td>
+                    <Td>
+                      <span className="font-semibold">{c.students}</span>
+                      <span className="text-xs text-gray-400">/{c.capacity}</span>
+                    </Td>
+                    <Td className="text-gray-500">{c.semester}</Td>
+                    <Td><Badge label={c.status} variant={statusVariant[c.status]} /></Td>
+                    <Td>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setModalState({ type: "view", course: c })}
+                          className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={() => openEditModal(c)}
+                          className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => setModalState({ type: "delete", course: c })}
+                          className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                          title="Delete Course"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </Td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {/* Pagination */}
         <div className="flex items-center justify-between px-5 py-3.5 border-t border-gray-100">
@@ -1382,6 +1353,7 @@ function AdminCourseManagement({
                 {modalState.type === "create" ? "Create New Course" : `Edit Course: ${modalState.course?.code}`}
               </h2>
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setModalState(null)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -1528,6 +1500,7 @@ function AdminCourseManagement({
                 <h2 className="text-lg font-bold text-gray-900">{modalState.course.name}</h2>
               </div>
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setModalState(null)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -1828,7 +1801,7 @@ function AdminEnrollment({
   };
 
   return (
-    <div className="p-6">
+    <div className="admin-enrollment p-6">
       <PageHeader
         breadcrumb="Enrollment"
         title="Enrollment"
@@ -1848,7 +1821,7 @@ function AdminEnrollment({
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="admin-metrics grid grid-cols-2 mb-5">
         {[
           {
             label: "Total Students",
@@ -1886,6 +1859,7 @@ function AdminEnrollment({
           <div
             key={s.label}
             role="button"
+            aria-pressed={s.active}
             tabIndex={0}
             aria-label={`${s.label}: ${s.value}`}
             onClick={s.onClick}
@@ -1911,8 +1885,8 @@ function AdminEnrollment({
       {/* Filter and Table */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-100">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-3">Student Enrollments</p>
-          <div className="flex flex-wrap gap-3">
+          <p className="admin-section-title mb-3">Student Enrollments</p>
+          <div className="admin-enrollment-filters flex flex-wrap gap-3">
             <div className="relative flex-1 min-w-48">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
                 <IconSearch />
@@ -1921,12 +1895,14 @@ function AdminEnrollment({
                 type="text"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                aria-label="Search enrollments"
                 placeholder="Search by student name, ID, or course..."
                 className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
               />
             </div>
             <select
               ref={courseSelectRef}
+              aria-label="Filter by course"
               value={courseFilter}
               onChange={(e) => { setCourseFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 border-none cursor-pointer"
@@ -1937,6 +1913,7 @@ function AdminEnrollment({
               ))}
             </select>
             <select
+              aria-label="Filter by trimester"
               value={semesterFilter}
               onChange={(e) => { setSemesterFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 border-none cursor-pointer"
@@ -1946,6 +1923,7 @@ function AdminEnrollment({
               <option>T1 2026</option>
             </select>
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 border-none cursor-pointer"
@@ -1958,89 +1936,91 @@ function AdminEnrollment({
           </div>
         </div>
 
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <Th>Student</Th>
-              <Th>Student ID</Th>
-              <Th>Course</Th>
-              <Th>Course Code</Th>
-              <Th>Trimester</Th>
-              <Th>Enrollment Date</Th>
-              <Th>Status</Th>
-              <Th>Actions</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageItems.length === 0 ? (
+        <div className="admin-table-scroll">
+          <table className="w-full border-collapse">
+            <thead>
               <tr>
-                <td colSpan={8} className="text-center py-12 text-gray-500">
-                  <p className="text-sm font-semibold">No enrollment records found</p>
-                  <p className="text-xs text-gray-400 mt-1">Try adjusting your search or filters.</p>
-                </td>
+                <Th>Student</Th>
+                <Th>Student ID</Th>
+                <Th>Course</Th>
+                <Th>Course Code</Th>
+                <Th>Trimester</Th>
+                <Th>Enrollment Date</Th>
+                <Th>Status</Th>
+                <Th>Actions</Th>
               </tr>
-            ) : (
-              pageItems.map((r) => (
-                <tr key={r.id} className="hover:bg-blue-50/30 transition-colors">
-                  <Td>
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold shrink-0">
-                        {r.studentName.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+            </thead>
+            <tbody>
+              {pageItems.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-12 text-gray-500">
+                    <p className="text-sm font-semibold">No enrollment records found</p>
+                    <p className="text-xs text-gray-400 mt-1">Try adjusting your search or filters.</p>
+                  </td>
+                </tr>
+              ) : (
+                pageItems.map((r) => (
+                  <tr key={r.id} className="hover:bg-blue-50/30 transition-colors">
+                    <Td>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold shrink-0">
+                          {r.studentName.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                        </div>
+                        <span className="font-semibold text-gray-800">{r.studentName}</span>
                       </div>
-                      <span className="font-semibold text-gray-800">{r.studentName}</span>
-                    </div>
-                  </Td>
-                  <Td><span className="font-mono text-xs text-gray-500">{r.studentId}</span></Td>
-                  <Td className="text-gray-700">{r.courseName}</Td>
-                  <Td><span className="font-mono font-bold text-blue-700 text-xs">{r.courseCode}</span></Td>
-                  <Td className="text-gray-500">{r.semester}</Td>
-                  <Td className="text-gray-500">{r.date}</Td>
-                  <Td><Badge label={r.status} variant={statusVariant[r.status]} /></Td>
-                  <Td>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setViewRecord(r)}
-                        className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer"
-                      >
-                        View
-                      </button>
-                      {r.status === "Pending" ? (
-                        <>
+                    </Td>
+                    <Td><span className="font-mono text-xs text-gray-500">{r.studentId}</span></Td>
+                    <Td className="text-gray-700">{r.courseName}</Td>
+                    <Td><span className="font-mono font-bold text-blue-700 text-xs">{r.courseCode}</span></Td>
+                    <Td className="text-gray-500">{r.semester}</Td>
+                    <Td className="text-gray-500">{r.date}</Td>
+                    <Td><Badge label={r.status} variant={statusVariant[r.status]} /></Td>
+                    <Td>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setViewRecord(r)}
+                          className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer"
+                        >
+                          View
+                        </button>
+                        {r.status === "Pending" ? (
+                          <>
+                            <button
+                              onClick={() => handleApproveEnrollment(r.id)}
+                              className="text-xs font-semibold px-2 py-1 rounded-lg bg-green-50 text-green-700 hover:bg-green-100 cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleRejectEnrollment(r.id)}
+                              className="text-xs font-semibold px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : r.status === "Enrolled" ? (
                           <button
-                            onClick={() => handleApproveEnrollment(r.id)}
-                            className="text-xs font-semibold px-2 py-1 rounded-lg bg-green-50 text-green-700 hover:bg-green-100 cursor-pointer"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleRejectEnrollment(r.id)}
+                            onClick={() => handleToggleStatus(r.id, "Dropped")}
                             className="text-xs font-semibold px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
                           >
-                            Reject
+                            Drop
                           </button>
-                        </>
-                      ) : r.status === "Enrolled" ? (
-                        <button
-                          onClick={() => handleToggleStatus(r.id, "Dropped")}
-                          className="text-xs font-semibold px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
-                        >
-                          Drop
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleToggleStatus(r.id, "Enrolled")}
-                          className="text-xs font-semibold px-2 py-1 rounded-lg bg-green-50 text-green-700 hover:bg-green-100 cursor-pointer"
-                        >
-                          Re-enroll
-                        </button>
-                      )}
-                    </div>
-                  </Td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                        ) : (
+                          <button
+                            onClick={() => handleToggleStatus(r.id, "Enrolled")}
+                            className="text-xs font-semibold px-2 py-1 rounded-lg bg-green-50 text-green-700 hover:bg-green-100 cursor-pointer"
+                          >
+                            Re-enroll
+                          </button>
+                        )}
+                      </div>
+                    </Td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {/* Pagination */}
         <div className="flex items-center justify-between px-5 py-3.5 border-t border-gray-100">
@@ -2093,6 +2073,7 @@ function AdminEnrollment({
                 <p className="text-xs text-gray-400 mt-0.5">Select a student and course, verify eligibility, and confirm enrollment.</p>
               </div>
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setShowEnrollModal(false)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -2211,7 +2192,7 @@ function AdminEnrollment({
           <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md p-6">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
               <h3 className="text-base font-bold text-gray-900">Enrollment Record: {viewRecord.id}</h3>
-              <button onClick={() => setViewRecord(null)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
+              <button aria-label="Dismiss dialog" onClick={() => setViewRecord(null)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
                 <IconX />
               </button>
             </div>
@@ -2490,7 +2471,7 @@ function AdminReports({
         </select>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="admin-metrics grid grid-cols-2 mb-5">
         {[
           { label: "Total Students",           value: String(totalStudents), icon: <IconUsers />,        bg: "bg-blue-50 text-blue-600" },
           { label: "Active Courses",            value: String(activeCourses), icon: <IconBook />,         bg: "bg-purple-50 text-purple-600" },
@@ -2510,7 +2491,7 @@ function AdminReports({
       {liveAnalytics && (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 mb-5">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">
+            <p className="admin-section-title">
               Live KOI Grade Band Distribution (Neon GradeRecord)
             </p>
             <span className="text-xs text-gray-400">
@@ -2538,14 +2519,14 @@ function AdminReports({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Enrollment Trends</p>
+            <p className="admin-section-title">Enrollment Trends</p>
             <span className="text-xs text-gray-400">Live 12-month Neon DB timeline</span>
           </div>
           <SimpleLineChart trends={liveAnalytics?.enrollmentTrends} />
         </div>
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Student Performance by Course</p>
+            <p className="admin-section-title">Student Performance by Course</p>
             <span className="text-xs text-gray-400">Live Neon average score</span>
           </div>
           <SimpleBarChart courses={courses} livePerformance={liveAnalytics?.coursePerformance} />
@@ -2554,7 +2535,7 @@ function AdminReports({
 
       {/* Course Enrollment Breakdown */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 mb-5">
-        <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Course Enrollment Capacities</p>
+        <p className="admin-section-title mb-4">Course Enrollment Capacities</p>
         <div className="space-y-3">
           {(liveAnalytics?.coursePerformance ?? courses.map((c) => ({
             code: c.code,
@@ -2585,7 +2566,7 @@ function AdminReports({
 
       {/* System Overview */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-        <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">System Activity Overview (Live Neon DB)</p>
+        <p className="admin-section-title mb-4">System Activity Overview (Live Neon DB)</p>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
@@ -2625,6 +2606,7 @@ function AdminReports({
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
               <h3 className="text-base font-bold text-gray-900">Generate Academic Report</h3>
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setShowGenerateModal(false)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -3000,6 +2982,7 @@ function AdminAnnouncements({
                 {modalState.type === "create" ? "Post New Announcement" : "Edit Announcement"}
               </h2>
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setModalState(null)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -3105,6 +3088,7 @@ function AdminAnnouncements({
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
               <Badge label={modalState.announcement.status} variant={statusVariant[modalState.announcement.status]} />
               <button
+                aria-label="Dismiss dialog"
                 onClick={() => setModalState(null)}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
@@ -3266,8 +3250,7 @@ function AdminMessages({
         subtitle="Communicate with students, instructors, and staff"
       />
       <div
-        className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex"
-        style={{ height: "calc(100vh - 220px)", minHeight: 480 }}
+        className="admin-messages bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex"
       >
         {/* Conversation list */}
         <div className="w-72 shrink-0 border-r border-gray-100 flex flex-col">
@@ -3320,7 +3303,7 @@ function AdminMessages({
 
         {/* Conversation panel */}
         {selectedConv ? (
-          <div className="flex-1 flex flex-col">
+          <div className="min-w-0 flex-1 flex flex-col">
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className={`w-9 h-9 rounded-full ${selectedConv.color} flex items-center justify-center text-white text-xs font-bold shrink-0`}>
@@ -3377,7 +3360,7 @@ function AdminMessages({
                 placeholder="Type a message and press Enter..."
                 className="flex-1 px-4 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
               />
-              <button
+              <button aria-label="Send message"
                 type="submit"
                 disabled={!inputMsg.trim()}
                 className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
@@ -3534,6 +3517,7 @@ function AdminCalendar({
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-3">
               <button
+                aria-label="Previous month"
                 onClick={prev}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 transition-colors cursor-pointer"
               >
@@ -3543,6 +3527,7 @@ function AdminCalendar({
                 {monthNames[month]} {year}
               </h2>
               <button
+                aria-label="Next month"
                 onClick={next}
                 className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 transition-colors cursor-pointer"
               >
@@ -3561,76 +3546,78 @@ function AdminCalendar({
             </button>
           </div>
 
-          <div className="grid grid-cols-7 mb-2">
-            {dayNames.map((d) => (
-              <div key={d} className="text-center text-[10px] font-bold text-gray-400 uppercase py-2">
-                {d}
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1">
-            {cells.map((day, i) => {
-              if (!day) return <div key={i} className="h-20" />;
-              const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-              const dayEvents = calendarEvents[dateStr] ?? [];
-              const isSelected = selectedDate === dateStr;
-              const isToday = year === 2026 && month === 8 && day === 8;
-
-              return (
-                <div
-                  key={i}
-                  onClick={() => setSelectedDate(dateStr)}
-                  className={`h-20 rounded-xl p-1.5 border transition-all cursor-pointer hover:bg-blue-50/40 overflow-hidden flex flex-col justify-between ${
-                    isSelected
-                      ? "border-blue-600 bg-blue-50/70 shadow-xs"
-                      : isToday
-                      ? "border-blue-300 bg-blue-50/30"
-                      : "border-gray-100"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${
-                        isToday
-                          ? "text-white"
-                          : isSelected
-                          ? "text-blue-700 font-extrabold"
-                          : "text-gray-700"
-                      }`}
-                      style={isToday ? { background: "#1a3a9e" } : {}}
-                    >
-                      {day}
-                    </span>
-                    {dayEvents.length > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                    )}
-                  </div>
-                  <div className="space-y-0.5 overflow-hidden">
-                    {dayEvents.slice(0, 2).map((e) => (
-                      <div
-                        key={e.id}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setSelectedDate(dateStr);
-                          setActiveEvent(e);
-                        }}
-                        className="text-[9px] font-semibold truncate px-1 py-0.5 rounded text-white shadow-2xs hover:opacity-90"
-                        style={{ background: e.color }}
-                        title={e.title}
-                      >
-                        {e.label}
-                      </div>
-                    ))}
-                    {dayEvents.length > 2 && (
-                      <span className="text-[8px] font-bold text-gray-500 pl-0.5">
-                        +{dayEvents.length - 2} more
-                      </span>
-                    )}
-                  </div>
+          <div className="admin-calendar-grid">
+            <div className="grid grid-cols-7 mb-2">
+              {dayNames.map((d) => (
+                <div key={d} className="text-center text-[10px] font-bold text-gray-400 uppercase py-2">
+                  {d}
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {cells.map((day, i) => {
+                if (!day) return <div key={i} className="h-20" />;
+                const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                const dayEvents = calendarEvents[dateStr] ?? [];
+                const isSelected = selectedDate === dateStr;
+                const isToday = year === 2026 && month === 8 && day === 8;
+
+                return (
+                  <div
+                    key={i}
+                    onClick={() => setSelectedDate(dateStr)}
+                    className={`h-20 rounded-xl p-1.5 border transition-all cursor-pointer hover:bg-blue-50/40 overflow-hidden flex flex-col justify-between ${
+                      isSelected
+                        ? "border-blue-600 bg-blue-50/70 shadow-xs"
+                        : isToday
+                        ? "border-blue-300 bg-blue-50/30"
+                        : "border-gray-100"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${
+                          isToday
+                            ? "text-white"
+                            : isSelected
+                            ? "text-blue-700 font-extrabold"
+                            : "text-gray-700"
+                        }`}
+                        style={isToday ? { background: "#1a3a9e" } : {}}
+                      >
+                        {day}
+                      </span>
+                      {dayEvents.length > 0 && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                      )}
+                    </div>
+                    <div className="space-y-0.5 overflow-hidden">
+                      {dayEvents.slice(0, 2).map((e) => (
+                        <div
+                          key={e.id}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setSelectedDate(dateStr);
+                            setActiveEvent(e);
+                          }}
+                          className="text-[9px] font-semibold truncate px-1 py-0.5 rounded text-white shadow-2xs hover:opacity-90"
+                          style={{ background: e.color }}
+                          title={e.title}
+                        >
+                          {e.label}
+                        </div>
+                      ))}
+                      {dayEvents.length > 2 && (
+                        <span className="text-[8px] font-bold text-gray-500 pl-0.5">
+                          +{dayEvents.length - 2} more
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -3639,7 +3626,7 @@ function AdminCalendar({
           {/* Selected Date Header */}
           <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100">
             <div>
-              <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest">Events on Date</p>
+              <p className="admin-section-title">Events on Date</p>
               <p className="text-sm font-bold text-gray-800 mt-0.5">{selectedDate}</p>
             </div>
             <button
@@ -3686,7 +3673,7 @@ function AdminCalendar({
           </div>
 
           {/* Upcoming Events */}
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-3">Upcoming Calendar Events</p>
+          <p className="admin-section-title mb-3">Upcoming Calendar Events</p>
           <div className="space-y-2.5 flex-1 max-h-60 overflow-y-auto pr-1">
             {allEventsList.slice(0, 8).map((e) => (
               <div
@@ -3708,7 +3695,7 @@ function AdminCalendar({
 
           {/* Legend */}
           <div className="mt-5 pt-4 border-t border-gray-100">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-3">Category Legend</p>
+            <p className="admin-section-title mb-3">Category Legend</p>
             <div className="grid grid-cols-2 gap-2 text-[11px] text-gray-600">
               {Object.entries(categoryColorMap).map(([cat, col]) => (
                 <div key={cat} className="flex items-center gap-1.5">
@@ -3727,7 +3714,7 @@ function AdminCalendar({
           <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md p-6 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
               <h3 className="text-base font-bold text-gray-900">Add Academic Event</h3>
-              <button onClick={() => setShowAddModal(false)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
+              <button aria-label="Dismiss dialog" onClick={() => setShowAddModal(false)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
                 <IconX />
               </button>
             </div>
@@ -3820,7 +3807,7 @@ function AdminCalendar({
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full text-white" style={{ background: activeEvent.color }}>
                 {activeEvent.category}
               </span>
-              <button onClick={() => setActiveEvent(null)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
+              <button aria-label="Dismiss dialog" onClick={() => setActiveEvent(null)} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer">
                 <IconX />
               </button>
             </div>
@@ -4012,7 +3999,7 @@ function AdminSystemSettings({
 
         {/* General Settings */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">General Settings</p>
+          <p className="admin-section-title mb-4">General Settings</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1.5">Institution Name</label>
@@ -4059,7 +4046,7 @@ function AdminSystemSettings({
 
         {/* Academic Settings */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Academic Settings</p>
+          <p className="admin-section-title mb-4">Academic Settings</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1.5">Current Trimester</label>
@@ -4104,7 +4091,7 @@ function AdminSystemSettings({
 
         {/* Notifications */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Notifications</p>
+          <p className="admin-section-title mb-4">Notifications</p>
           {[
             { key: "emailNotifications" as const, label: "Email Notifications", sub: "Send system emails and alerts to administrators" },
             { key: "studentNotifications" as const, label: "Student Notifications", sub: "Notify students of published announcements and deadlines" },
@@ -4135,7 +4122,7 @@ function AdminSystemSettings({
 
         {/* Security */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">Security</p>
+          <p className="admin-section-title mb-4">Security</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1.5">Password Policy</label>
@@ -4205,7 +4192,7 @@ function AdminSystemSettings({
 
         {/* System Preferences */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-          <p className="text-[10px] font-bold text-blue-700 uppercase tracking-widest mb-4">System Preferences</p>
+          <p className="admin-section-title mb-4">System Preferences</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1.5">Language</label>
@@ -4629,7 +4616,6 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
             pending={pending}
             courses={courses}
             enrollments={enrollments}
-            announcements={announcements}
             onApprovePending={handleApprovePending}
             onApproveAllPending={handleApproveAllPending}
             onRejectPending={handleRejectPending}
@@ -4720,7 +4706,6 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
             pending={pending}
             courses={courses}
             enrollments={enrollments}
-            announcements={announcements}
             onApprovePending={handleApprovePending}
             onRejectPending={handleRejectPending}
             onQuickAction={handleQuickAction}
@@ -4730,7 +4715,7 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
   };
 
   return (
-    <div className={`min-h-screen ${theme === "Dark" ? "dark bg-[#0b0f19] text-gray-100" : "bg-gray-50 text-gray-900"}`} style={{ fontFamily: "'Outfit', sans-serif" }}>
+    <div className={`admin-shell min-h-screen ${theme === "Dark" ? "dark" : ""}`}>
       <AdminSidebar
         active={active === "pending-approvals" ? "users" : active}
         setActive={(nav) => {
