@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { getServerSession } from "./auth";
 import { getNeonServerTime } from "./student";
-import type { AccountStatus, ApprovalStatus, UserRole } from "@prisma/client";
+import { Prisma, type AccountStatus, type ApprovalStatus, type UserRole } from "@prisma/client";
 
 export interface AdminUserDTO {
   id: string;
@@ -335,6 +335,38 @@ export async function deleteAdminUserAction(userId: string): Promise<{
   } catch (err) {
     console.error("[deleteAdminUserAction] Error:", err);
     return { success: false, error: "Failed to delete user from Neon PostgreSQL." };
+  }
+}
+
+/**
+ * Reset a user's TOTP MFA enrollment so they can re-enroll on next sign-in.
+ */
+export async function resetAdminUserMfaAction(userId: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: userId },
+        data: {
+          totpEnabled: false,
+          totpSecretEnc: null,
+          mfaBackupCodesJson: Prisma.JsonNull,
+        },
+      }),
+      prisma.mfaChallenge.deleteMany({ where: { userId } }),
+    ]);
+
+    return { success: true };
+  } catch (err) {
+    console.error("[resetAdminUserMfaAction] Error:", err);
+    return { success: false, error: "Failed to reset user MFA." };
   }
 }
 

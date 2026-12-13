@@ -135,14 +135,18 @@ model User {
   phone        String?
   avatarUrl    String?
   bio          String?
-  timezone     String        @default("Australia/Sydney")
-  lastActiveAt DateTime?
-  joinedAt     DateTime      @default(now())
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  timezone           String        @default("Australia/Sydney")
+  totpEnabled        Boolean       @default(false)
+  totpSecretEnc      String?
+  mfaBackupCodesJson Json?
+  lastActiveAt       DateTime?
+  joinedAt           DateTime      @default(now())
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   // Relations
   sessions                Session[]
+  mfaChallenges           MfaChallenge[]
   submittedApprovals      ApprovalRequest[]         @relation("ApprovalRequester")
   reviewedApprovals       ApprovalRequest[]         @relation("ApprovalReviewer")
   taughtCourses           Course[]                  @relation("CoursePrimaryInstructor")
@@ -706,4 +710,19 @@ model AiUsageLog {
 
   @@index([userId, createdAt])
   @@index([portal, createdAt])
+}
+
+model MfaChallenge {
+  id               String   @id @default(cuid())
+  tokenHash        String   @unique
+  userId           String
+  purpose          String   // "VERIFY" | "ENROLL"
+  pendingSecretEnc String?
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }

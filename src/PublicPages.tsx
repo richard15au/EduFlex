@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { forwardRef, FormEvent, useRef, useState, ReactNode } from "react";
 import { registerUser, loginUser, setSessionUser } from "./auth";
-import { loginAction, registerAction } from "@/src/actions/auth";
+import {
+  completeMfaEnrollmentAction,
+  loginAction,
+  registerAction,
+  verifyMfaLoginAction,
+} from "@/src/actions/auth";
 
 const Arrow = () => <span aria-hidden="true" className="text-lg leading-none">→</span>;
 
@@ -180,6 +185,31 @@ export function LoginPage() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
+  // MFA flow state
+  const [mfaStep, setMfaStep] = useState<"credentials" | "enroll" | "verify" | "backup-codes">("credentials");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [manualSecret, setManualSecret] = useState("");
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [copiedBackups, setCopiedBackups] = useState(false);
+  const [pendingRole, setPendingRole] = useState<"student" | "instructor" | "admin" | null>(null);
+
+  const resetMfa = () => {
+    setMfaStep("credentials");
+    setChallengeToken("");
+    setQrDataUrl("");
+    setManualSecret("");
+    setMfaCode("");
+    setUseBackupCode(false);
+    setBackupCodes([]);
+    setPendingRole(null);
+    setError("");
+    setIsLoading(false);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (isLoading) return;
@@ -189,6 +219,22 @@ export function LoginPage() {
       const email = emailRef.current?.value ?? "";
       const password = passwordRef.current?.value ?? "";
       const res = await loginAction({ email, password });
+
+      if (res.mfaRequired && res.challengeToken) {
+        setChallengeToken(res.challengeToken);
+        setMfaCode("");
+        setUseBackupCode(false);
+        if (res.mfaMode === "enroll") {
+          setQrDataUrl(res.qrDataUrl || "");
+          setManualSecret(res.manualSecret || "");
+          setMfaStep("enroll");
+        } else {
+          setMfaStep("verify");
+        }
+        setIsLoading(false);
+        return;
+      }
+
       if (res.success && res.role && res.user) {
         setSessionUser({
           name: res.user.name,
@@ -199,11 +245,7 @@ export function LoginPage() {
         router.push(`/${res.role}`);
         return;
       }
-      const account = loginUser(email, password);
-      if (account) {
-        router.push(`/${account.role}`);
-        return;
-      }
+
       setError(res.error || "Invalid email or password.");
       setIsLoading(false);
     } catch {
@@ -211,6 +253,268 @@ export function LoginPage() {
       setIsLoading(false);
     }
   };
+
+  const submitMfa = async (event: FormEvent) => {
+    event.preventDefault();
+    if (isLoading || !mfaCode.trim()) return;
+    setError("");
+    setIsLoading(true);
+    try {
+      const res =
+        mfaStep === "enroll"
+          ? await completeMfaEnrollmentAction({ challengeToken, code: mfaCode.trim() })
+          : await verifyMfaLoginAction({ challengeToken, code: mfaCode.trim(), useBackupCode });
+
+      if (!res.success || !res.role || !res.user) {
+        setError(res.error || "Verification failed. Please try again.");
+        setIsLoading(false);
+        return;
+      }
+
+      setSessionUser({
+        name: res.user.name,
+        email: res.user.email,
+        password: "",
+        role: res.role,
+      });
+
+      if (mfaStep === "enroll" && res.backupCodes && res.backupCodes.length > 0) {
+        setBackupCodes(res.backupCodes);
+        setPendingRole(res.role);
+        setMfaStep("backup-codes");
+        setIsLoading(false);
+        return;
+      }
+
+      router.push(`/${res.role}`);
+    } catch {
+      setError("Unable to verify right now. Please try again.");
+      setIsLoading(false);
+    }
+  };
+
+  const downloadBackupCodes = () => {
+    const content = [
+      "EduFlex MFA Backup Recovery Codes",
+      "Each code can be used once if you lose access to your authenticator app.",
+      "",
+      ...backupCodes,
+      "",
+    ].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "eduflex-mfa-backup-codes.txt";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  if (mfaStep === "enroll") {
+    return (
+      <AuthLayout
+        eyebrow="Security setup"
+        title="Set up your authenticator app."
+        note="Multi-factor authentication is required for all EduFlex accounts."
+        link=""
+        to=""
+      >
+        <form onSubmit={submitMfa} className="mt-6 space-y-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Scan this QR code with Google Authenticator, Microsoft Authenticator, Authy, or Vaultwarden, then enter the 6-digit code below.
+          </p>
+
+          {qrDataUrl && (
+            <div className="flex justify-center rounded-2xl border border-slate-200 bg-white p-4">
+              <img src={qrDataUrl} alt="Authenticator setup QR code" className="h-44 w-44" />
+            </div>
+          )}
+
+          {manualSecret && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Manual Setup Key
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(manualSecret);
+                    setCopiedSecret(true);
+                    setTimeout(() => setCopiedSecret(false), 2000);
+                  }}
+                  className="text-xs font-semibold text-[#173b9f] hover:underline cursor-pointer"
+                >
+                  {copiedSecret ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <p className="mt-1 break-all font-mono text-xs font-semibold text-slate-800">
+                {manualSecret}
+              </p>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="mfa-enroll-code" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              6-Digit Authenticator Code
+            </label>
+            <input
+              id="mfa-enroll-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center font-mono text-lg tracking-[0.35em] text-slate-900 focus:border-[#173b9f] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          {error && <p className="text-xs text-red-500">{error}</p>}
+
+          <button
+            type="submit"
+            disabled={isLoading || mfaCode.length !== 6}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173b9f] py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#102d80] disabled:opacity-60 cursor-pointer"
+          >
+            {isLoading ? "Verifying..." : "Enable MFA & Continue"}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetMfa}
+            className="w-full text-center text-xs font-medium text-slate-500 hover:text-slate-700 cursor-pointer"
+          >
+            ← Back to sign in
+          </button>
+        </form>
+      </AuthLayout>
+    );
+  }
+
+  if (mfaStep === "backup-codes") {
+    return (
+      <AuthLayout
+        eyebrow="Save your recovery codes"
+        title="MFA is now enabled."
+        note="Store these one-time recovery codes somewhere safe (e.g. your password manager). They will only be shown once."
+        link=""
+        to=""
+      >
+        <div className="mt-6 space-y-4">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 font-mono text-xs font-semibold text-slate-800">
+            {backupCodes.map((code) => (
+              <div key={code} className="rounded-lg bg-white px-3 py-2 text-center border border-slate-200/80">
+                {code}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(backupCodes.join("\n"));
+                setCopiedBackups(true);
+                setTimeout(() => setCopiedBackups(false), 2000);
+              }}
+              className="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              {copiedBackups ? "Copied All" : "Copy Codes"}
+            </button>
+            <button
+              type="button"
+              onClick={downloadBackupCodes}
+              className="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Download .txt
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => router.push(`/${pendingRole || "student"}`)}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173b9f] py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#102d80] cursor-pointer"
+          >
+            Continue to Portal <Arrow />
+          </button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (mfaStep === "verify") {
+    return (
+      <AuthLayout
+        eyebrow="Two-step verification"
+        title="Verify your identity."
+        note="Enter the 6-digit code from your authenticator app to complete sign-in."
+        link=""
+        to=""
+      >
+        <form onSubmit={submitMfa} className="mt-6 space-y-4">
+          <div>
+            <label htmlFor="mfa-verify-code" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              {useBackupCode ? "Backup Recovery Code" : "6-Digit Authenticator Code"}
+            </label>
+            <input
+              id="mfa-verify-code"
+              type="text"
+              inputMode={useBackupCode ? "text" : "numeric"}
+              autoComplete="one-time-code"
+              maxLength={useBackupCode ? 12 : 6}
+              required
+              value={mfaCode}
+              onChange={(e) =>
+                setMfaCode(
+                  useBackupCode
+                    ? e.target.value.toUpperCase()
+                    : e.target.value.replace(/\D/g, "").slice(0, 6)
+                )
+              }
+              placeholder={useBackupCode ? "XXXX-XXXX" : "123456"}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center font-mono text-lg tracking-[0.3em] text-slate-900 focus:border-[#173b9f] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          {error && <p className="text-xs text-red-500">{error}</p>}
+
+          <button
+            type="submit"
+            disabled={isLoading || (!useBackupCode && mfaCode.length !== 6) || (useBackupCode && mfaCode.trim().length < 6)}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173b9f] py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#102d80] disabled:opacity-60 cursor-pointer"
+          >
+            {isLoading ? "Verifying..." : "Verify & Log in"}
+          </button>
+
+          <div className="flex items-center justify-between pt-1 text-xs">
+            <button
+              type="button"
+              onClick={resetMfa}
+              className="font-medium text-slate-500 hover:text-slate-700 cursor-pointer"
+            >
+              ← Back to sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUseBackupCode((prev) => !prev);
+                setMfaCode("");
+                setError("");
+              }}
+              className="font-semibold text-[#173b9f] hover:underline cursor-pointer"
+            >
+              {useBackupCode ? "Use authenticator code" : "Use backup recovery code"}
+            </button>
+          </div>
+        </form>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout eyebrow="Welcome back" title="Pick up where you left off." note="Accounts are provisioned by University Administration." link="" to="">

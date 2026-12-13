@@ -4156,28 +4156,6 @@ function AdminSystemSettings({
           </div>
           <div className="border-t border-gray-100 pt-3 flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold text-gray-800">Two-Factor Authentication (2FA)</p>
-              <p className="text-xs text-gray-400 mt-0.5">Require 2FA authentication for administrator logins</p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.twoFactorAuth}
-              aria-label="Two-Factor Authentication (2FA)"
-              onClick={() => updateSetting("twoFactorAuth", !settings.twoFactorAuth)}
-              className={`w-11 h-6 rounded-full transition-colors duration-200 relative shrink-0 cursor-pointer ${
-                settings.twoFactorAuth ? "bg-blue-600" : "bg-gray-200"
-              }`}
-            >
-              <span
-                className={`absolute left-0 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
-                  settings.twoFactorAuth ? "translate-x-[22px]" : "translate-x-0.5"
-                }`}
-              />
-            </button>
-          </div>
-          <div className="border-t border-gray-100 pt-3 flex items-center justify-between">
-            <div>
               <p className="text-sm font-semibold text-gray-800">Account Lockout Protection</p>
               <p className="text-xs text-gray-400 mt-0.5">Lock user accounts automatically after 5 failed login attempts</p>
             </div>
