@@ -1142,6 +1142,8 @@ export interface LearningMaterialItem {
   date: string;
   icon: string;
   description: string;
+  fileName?: string | null;
+  storageKey?: string | null;
 }
 
 export const INSTRUCTOR_LEARNING_MATERIALS: LearningMaterialItem[] = [
@@ -4704,6 +4706,8 @@ function LearningMaterialsPage() {
   const [uploadType, setUploadType] = useState<"Slides" | "Document" | "Video">("Slides");
   const [uploadWeek, setUploadWeek] = useState("1");
   const [uploadDesc, setUploadDesc] = useState("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadingMaterial, setUploadingMaterial] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -4727,6 +4731,8 @@ function LearningMaterialsPage() {
           date: m.date,
           icon: iconMap[m.type] || "📄",
           description: m.description,
+          fileName: m.fileName,
+          storageKey: m.storageKey,
         }))
       );
     });
@@ -4741,6 +4747,18 @@ function LearningMaterialsPage() {
   };
 
   const handleDownload = (m: LearningMaterialItem) => {
+    if (m.storageKey) {
+      const link = document.createElement("a");
+      link.href = `/api/materials/${encodeURIComponent(m.id)}/download`;
+      link.download = m.fileName || m.title;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setDownloadToast(`Downloading ${m.fileName || m.title}...`);
+      setTimeout(() => setDownloadToast(null), 3500);
+      return;
+    }
+
     void downloadMaterialDocx({
       title: m.title,
       course: m.course,
@@ -4756,15 +4774,11 @@ function LearningMaterialsPage() {
     });
   };
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
+  const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uploadTitle.trim()) return;
+    if (!uploadTitle.trim() || uploadingMaterial) return;
     hasMutatedMatRef.current = true;
-
-    const courseNameMap: Record<string, string> = {
-      ICT302: "Information Technology Project 2",
-      ICT301: "Information Technology Project 1",
-    };
+    setUploadingMaterial(true);
 
     const iconMap: Record<string, string> = {
       Slides: "📊",
@@ -4772,62 +4786,86 @@ function LearningMaterialsPage() {
       Video: "🎥",
     };
 
-    const tempId = `mat-${Date.now()}`;
-    const week = uploadWeek === "general" ? undefined : parseInt(uploadWeek, 10) || 1;
-    const newMat: LearningMaterialItem = {
-      id: tempId,
-      title: uploadTitle.trim(),
-      course: uploadCourse,
-      courseName: courseNameMap[uploadCourse] || uploadCourse,
-      type: uploadType,
-      category: uploadType === "Video" ? "Lecture" : "Tutorial",
-      week,
-      size: "2.5 MB",
-      date: new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
-      icon: iconMap[uploadType] || "📄",
-      description: uploadDesc.trim() || `Course resource for ${uploadCourse}.`,
-    };
-
-    setMaterials((prev) => [newMat, ...prev]);
-    setOpenCourses((prev) => new Set(prev).add(newMat.course));
-    setOpenWeeks((prev) => new Set(prev).add(
-      newMat.week === undefined
-        ? `${newMat.course}:general`
-        : `${newMat.course}:week:${newMat.week}`
-    ));
-    setOpenDetails((prev) => new Set(prev).add(newMat.id));
-    setIsUploadOpen(false);
-    setUploadTitle("");
-    setUploadDesc("");
-    setDownloadToast("Saving material...");
-
-    void createStaffMaterialAction({
-      title: newMat.title,
-      courseCode: uploadCourse,
-      type: uploadType,
-      week,
-      description: newMat.description,
-    }).then((res) => {
-      if (!res.success || !res.material) {
-        setMaterials((prev) => prev.filter((item) => item.id !== tempId));
-        setDownloadToast(res.error || "Unable to save learning material.");
-      } else {
-        setMaterials((prev) =>
-          prev.map((item) =>
-            item.id === tempId
-              ? { ...item, id: res.material!.id, week: res.material!.week ?? undefined }
-              : item
-          )
-        );
-        setDownloadToast(`Uploaded "${newMat.title}" successfully!`);
+    try {
+      const formData = new FormData();
+      formData.append("title", uploadTitle.trim());
+      formData.append("courseCode", uploadCourse);
+      formData.append("type", uploadType);
+      formData.append("week", uploadWeek);
+      formData.append("description", uploadDesc.trim());
+      if (uploadFile) {
+        formData.append("file", uploadFile);
       }
+
+      const res = await fetch("/api/materials", { method: "POST", body: formData });
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        material?: {
+          id: string;
+          title: string;
+          courseCode: string;
+          courseTitle: string;
+          type: "Slides" | "Document" | "Video";
+          category: "Lecture" | "Tutorial";
+          week: number | null;
+          size: string;
+          date: string;
+          description: string;
+          fileName: string | null;
+          storageKey: string | null;
+        };
+        error?: string;
+      };
+
+      if (!res.ok || !data.success || !data.material) {
+        setDownloadToast(data.error || "Unable to upload learning material.");
+        setTimeout(() => setDownloadToast(null), 4000);
+        return;
+      }
+
+      const m = data.material;
+      const savedItem: LearningMaterialItem = {
+        id: m.id,
+        title: m.title,
+        course: m.courseCode,
+        courseName: m.courseTitle,
+        type: m.type,
+        category: m.category,
+        week: m.week ?? undefined,
+        size: m.size,
+        date: m.date,
+        icon: iconMap[m.type] || "📄",
+        description: m.description,
+        fileName: m.fileName,
+        storageKey: m.storageKey,
+      };
+
+      setMaterials((prev) => [savedItem, ...prev]);
+      setOpenCourses((prev) => new Set(prev).add(savedItem.course));
+      setOpenWeeks((prev) =>
+        new Set(prev).add(
+          savedItem.week === undefined
+            ? `${savedItem.course}:general`
+            : `${savedItem.course}:week:${savedItem.week}`
+        )
+      );
+      setOpenDetails((prev) => new Set(prev).add(savedItem.id));
+      setIsUploadOpen(false);
+      setUploadTitle("");
+      setUploadDesc("");
+      setUploadFile(null);
+      setDownloadToast(
+        savedItem.fileName
+          ? `Uploaded "${savedItem.title}" (${savedItem.fileName})`
+          : `Saved "${savedItem.title}" successfully!`
+      );
       setTimeout(() => setDownloadToast(null), 3500);
-    }).catch((error) => {
-      console.error("[LearningMaterialsPage upload error]:", error);
-      setMaterials((prev) => prev.filter((item) => item.id !== tempId));
-      setDownloadToast("Unable to save learning material.");
-      setTimeout(() => setDownloadToast(null), 3500);
-    });
+    } catch {
+      setDownloadToast("Network error while uploading material.");
+      setTimeout(() => setDownloadToast(null), 4000);
+    } finally {
+      setUploadingMaterial(false);
+    }
   };
 
   const toggleSetValue = (
@@ -5131,15 +5169,15 @@ function LearningMaterialsPage() {
       )}
 
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#111827] rounded-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#111827] rounded-2xl max-w-md w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Upload Learning Material</h3>
-              <button onClick={() => setIsUploadOpen(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => { setIsUploadOpen(false); setUploadFile(null); }} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <IconX className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleUploadSubmit} className="space-y-4">
+            <form onSubmit={handleUploadSubmit} className="space-y-4 p-6 overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Material Title</label>
                 <input
@@ -5190,6 +5228,39 @@ function LearningMaterialsPage() {
                 </select>
               </div>
               <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                  Upload File (PDF, PPTX, DOCX, TXT, MD, ZIP, MP4)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.csv,.zip,.mp4,.png,.jpg,.jpeg"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setUploadFile(f);
+                      if (f && !uploadTitle.trim()) {
+                        setUploadTitle(f.name.replace(/\.[^.]+$/, ""));
+                      }
+                    }}
+                    className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#1a3a9e] hover:file:bg-blue-100"
+                  />
+                  {uploadFile && (
+                    <button
+                      type="button"
+                      onClick={() => setUploadFile(null)}
+                      className="shrink-0 text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                {uploadFile && (
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    Selected: {uploadFile.name} ({(uploadFile.size / 1024).toFixed(1)} KB)
+                  </p>
+                )}
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Description / Overview</label>
                 <textarea
                   rows={3}
@@ -5202,17 +5273,18 @@ function LearningMaterialsPage() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsUploadOpen(false)}
+                  onClick={() => { setIsUploadOpen(false); setUploadFile(null); }}
                   className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-semibold text-white rounded-xl cursor-pointer"
+                  disabled={uploadingMaterial}
+                  className="px-4 py-2 text-sm font-semibold text-white rounded-xl cursor-pointer disabled:opacity-60"
                   style={{ background: "#1a3a9e" }}
                 >
-                  Upload
+                  {uploadingMaterial ? "Uploading..." : "Upload"}
                 </button>
               </div>
             </form>

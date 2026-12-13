@@ -76,10 +76,7 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "Invalid assessment payload." }, { status: 400 });
         }
         const course = await prisma.course.findFirst({
-          where: {
-            code: body.courseCode.trim().toUpperCase(),
-            ...(session.user.role === "instructor" ? { instructorId: session.user.id } : {}),
-          },
+          where: { code: body.courseCode.trim().toUpperCase() },
           select: { id: true, code: true, title: true },
         });
         if (!course) {
@@ -190,10 +187,7 @@ export async function POST(request: Request) {
     }
 
     const course = await prisma.course.findFirst({
-      where: {
-        code: courseCode,
-        ...(session.user.role === "instructor" ? { instructorId: session.user.id } : {}),
-      },
+      where: { code: courseCode },
       select: { id: true, code: true, title: true, description: true },
     });
 

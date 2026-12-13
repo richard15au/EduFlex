@@ -30,10 +30,7 @@ export async function POST(request: Request) {
     }
 
     const course = await prisma.course.findFirst({
-      where: {
-        code: courseCode,
-        ...(session.user.role === "instructor" ? { instructorId: session.user.id } : {}),
-      },
+      where: { code: courseCode },
       select: { id: true, code: true, title: true },
     });
 
