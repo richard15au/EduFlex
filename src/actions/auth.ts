@@ -5,7 +5,18 @@ import { redirect } from "next/navigation";
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import type { UserRole as PrismaUserRole } from "@prisma/client";
+import {
+  buildOtpAuthUri,
+  consumeBackupCode,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateBackupCodes,
+  generateTotpQrDataUrl,
+  generateTotpSecret,
+  hashBackupCode,
+  verifyTotpCode,
+} from "@/lib/totp";
+import type { User, UserRole as PrismaUserRole } from "@prisma/client";
 
 export type AuthRole = "student" | "instructor" | "admin";
 
@@ -26,10 +37,17 @@ export interface AuthResponse {
   role?: AuthRole;
   user?: AuthUser;
   error?: string;
+  mfaRequired?: boolean;
+  mfaMode?: "enroll" | "verify";
+  challengeToken?: string;
+  qrDataUrl?: string;
+  manualSecret?: string;
+  backupCodes?: string[];
 }
 
 const SESSION_COOKIE_NAME = "eduflex_session_token";
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MFA_CHALLENGE_DURATION_MS = 10 * 60 * 1000; // 10 minutes
 
 const cookieOptions = {
   httpOnly: true,
@@ -56,9 +74,48 @@ function normalizeRole(role: PrismaUserRole): AuthRole {
   }
 }
 
+async function establishSessionForUser(user: User): Promise<AuthResponse> {
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
+
+  await prisma.session.create({
+    data: {
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+    },
+  });
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastActiveAt: new Date() },
+  });
+
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, rawToken, cookieOptions);
+
+  const role = normalizeRole(user.role);
+
+  return {
+    success: true,
+    role,
+    user: {
+      id: user.id,
+      externalId: user.externalId,
+      name: user.name,
+      email: user.email,
+      role,
+      status: user.status,
+      avatarUrl: user.avatarUrl,
+      program: user.program,
+      department: user.department,
+    },
+  };
+}
+
 /**
- * Server Action: Authenticate user against Neon DB and establish server session.
- * Pure Zero-API Server Action running directly in Node runtime.
+ * Server Action: Authenticate user against Neon DB and initiate mandatory TOTP MFA challenge.
  */
 export async function loginAction(
   credentials: { email: string; password: string }
@@ -127,50 +184,174 @@ export async function loginAction(
       return { success: false, error: "Invalid email or password." };
     }
 
-    // Generate secure opaque session token
-    const rawToken = randomBytes(32).toString("hex");
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
+    // Mandatory MFA: issue a short-lived challenge instead of an active session cookie
+    await prisma.mfaChallenge.deleteMany({
+      where: { userId: user.id, expiresAt: { lte: new Date() } },
+    });
 
-    // Persist session to Neon PostgreSQL
-    await prisma.session.create({
+    const rawChallenge = randomBytes(32).toString("hex");
+    const challengeHash = hashToken(rawChallenge);
+    const challengeExpiresAt = new Date(Date.now() + MFA_CHALLENGE_DURATION_MS);
+
+    if (user.totpEnabled && user.totpSecretEnc) {
+      await prisma.mfaChallenge.create({
+        data: {
+          tokenHash: challengeHash,
+          userId: user.id,
+          purpose: "VERIFY",
+          expiresAt: challengeExpiresAt,
+        },
+      });
+
+      return {
+        success: false,
+        mfaRequired: true,
+        mfaMode: "verify",
+        challengeToken: rawChallenge,
+      };
+    }
+
+    // First-time MFA enrollment: generate fresh TOTP secret + QR code
+    const freshSecret = generateTotpSecret();
+    const pendingSecretEnc = encryptTotpSecret(freshSecret);
+    const otpAuthUri = buildOtpAuthUri(user.email, freshSecret, "EduFlex");
+    const qrDataUrl = await generateTotpQrDataUrl(otpAuthUri);
+
+    await prisma.mfaChallenge.create({
       data: {
+        tokenHash: challengeHash,
         userId: user.id,
-        tokenHash,
-        expiresAt,
+        purpose: "ENROLL",
+        pendingSecretEnc,
+        expiresAt: challengeExpiresAt,
       },
     });
-
-    // Update last activity timestamp
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastActiveAt: new Date() },
-    });
-
-    // Set secure HTTP-only cookie
-    const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE_NAME, rawToken, cookieOptions);
-
-    const role = normalizeRole(user.role);
 
     return {
-      success: true,
-      role,
-      user: {
-        id: user.id,
-        externalId: user.externalId,
-        name: user.name,
-        email: user.email,
-        role,
-        status: user.status,
-        avatarUrl: user.avatarUrl,
-        program: user.program,
-        department: user.department,
-      },
+      success: false,
+      mfaRequired: true,
+      mfaMode: "enroll",
+      challengeToken: rawChallenge,
+      qrDataUrl,
+      manualSecret: freshSecret,
     };
   } catch (error) {
     console.error("[loginAction error]:", error);
     return { success: false, error: "An unexpected error occurred during sign-in." };
+  }
+}
+
+/**
+ * Server Action: Complete first-time TOTP MFA enrollment, save encrypted secret + backup codes, and establish session.
+ */
+export async function completeMfaEnrollmentAction(input: {
+  challengeToken: string;
+  code: string;
+}): Promise<AuthResponse> {
+  try {
+    const rawChallenge = input.challengeToken?.trim();
+    const code = input.code?.trim();
+    if (!rawChallenge || !code) {
+      return { success: false, error: "Enter the 6-digit code from your authenticator app." };
+    }
+
+    const challenge = await prisma.mfaChallenge.findUnique({
+      where: { tokenHash: hashToken(rawChallenge) },
+      include: { user: true },
+    });
+
+    if (!challenge || challenge.purpose !== "ENROLL" || !challenge.pendingSecretEnc) {
+      return { success: false, error: "MFA setup session expired. Please sign in again." };
+    }
+    if (challenge.expiresAt <= new Date()) {
+      await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+      return { success: false, error: "MFA setup session expired. Please sign in again." };
+    }
+
+    const secret = decryptTotpSecret(challenge.pendingSecretEnc);
+    if (!verifyTotpCode(secret, code)) {
+      return { success: false, error: "Invalid 6-digit code. Check your authenticator app and try again." };
+    }
+
+    const backupCodes = generateBackupCodes(8);
+    const hashedBackups = backupCodes.map(hashBackupCode);
+
+    const updatedUser = await prisma.user.update({
+      where: { id: challenge.userId },
+      data: {
+        totpEnabled: true,
+        totpSecretEnc: challenge.pendingSecretEnc,
+        mfaBackupCodesJson: hashedBackups,
+      },
+    });
+
+    await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+
+    const sessionRes = await establishSessionForUser(updatedUser);
+    return {
+      ...sessionRes,
+      backupCodes,
+    };
+  } catch (error) {
+    console.error("[completeMfaEnrollmentAction error]:", error);
+    return { success: false, error: "Unable to complete authenticator setup. Please try again." };
+  }
+}
+
+/**
+ * Server Action: Verify a TOTP 6-digit code or one-time backup recovery code and establish session.
+ */
+export async function verifyMfaLoginAction(input: {
+  challengeToken: string;
+  code: string;
+  useBackupCode?: boolean;
+}): Promise<AuthResponse> {
+  try {
+    const rawChallenge = input.challengeToken?.trim();
+    const code = input.code?.trim();
+    if (!rawChallenge || !code) {
+      return { success: false, error: "Please enter your verification code." };
+    }
+
+    const challenge = await prisma.mfaChallenge.findUnique({
+      where: { tokenHash: hashToken(rawChallenge) },
+      include: { user: true },
+    });
+
+    if (!challenge || challenge.purpose !== "VERIFY") {
+      return { success: false, error: "Verification session expired. Please sign in again." };
+    }
+    if (challenge.expiresAt <= new Date()) {
+      await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+      return { success: false, error: "Verification session expired. Please sign in again." };
+    }
+
+    const user = challenge.user;
+    if (!user.totpEnabled || !user.totpSecretEnc) {
+      return { success: false, error: "MFA is not configured for this account. Please sign in again." };
+    }
+
+    if (input.useBackupCode) {
+      const { matched, remainingHashes } = consumeBackupCode(user.mfaBackupCodesJson, code);
+      if (!matched) {
+        return { success: false, error: "Invalid or already used backup recovery code." };
+      }
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { mfaBackupCodesJson: remainingHashes },
+      });
+    } else {
+      const secret = decryptTotpSecret(user.totpSecretEnc);
+      if (!verifyTotpCode(secret, code)) {
+        return { success: false, error: "Invalid 6-digit authenticator code. Please try again." };
+      }
+    }
+
+    await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+    return establishSessionForUser(user);
+  } catch (error) {
+    console.error("[verifyMfaLoginAction error]:", error);
+    return { success: false, error: "Unable to verify code right now. Please try again." };
   }
 }
 
