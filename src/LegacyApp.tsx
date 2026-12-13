@@ -9653,8 +9653,10 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
 
   const [dashboardData, setDashboardData] = useState<StudentDashboardResponse | null>(null);
   const [liveCourses, setLiveCourses] = useState<ActiveCourse[]>([]);
+  const shouldLoadQuizzes = dashboardData !== null || activeNav === "quizzes";
 
   useEffect(() => {
+    if (!shouldLoadQuizzes) return;
     let isMounted = true;
     getStudentQuizzes()
       .then((response) => {
@@ -9719,7 +9721,7 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
       })
       .finally(() => { if (isMounted) setQuizLoading(false); });
     return () => { isMounted = false; };
-  }, []);
+  }, [shouldLoadQuizzes]);
 
   useEffect(() => {
     const sessionUser = getSessionUser();

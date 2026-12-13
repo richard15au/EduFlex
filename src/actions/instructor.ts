@@ -122,53 +122,53 @@ export async function getInstructorGradingQueueAction(courseCode?: string): Prom
       ...(courseCode ? { code: courseCode.toUpperCase() } : {}),
       ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
     };
-    const submissions = await prisma.assignmentSubmission.findMany({
-      where: {
-        isLatest: true,
-        assignment: { course: courseWhere },
-      },
-      include: {
-        student: { select: { id: true, name: true, email: true } },
-        assignment: {
-          select: {
-            id: true,
-            title: true,
-            maxScore: true,
-            course: { select: { code: true } },
+    const [submissions, gradeRecords, pendingSubmissions] = await Promise.all([
+      prisma.assignmentSubmission.findMany({
+        where: {
+          isLatest: true,
+          assignment: { course: courseWhere },
+        },
+        include: {
+          student: { select: { id: true, name: true, email: true } },
+          assignment: {
+            select: {
+              id: true,
+              title: true,
+              maxScore: true,
+              course: { select: { code: true } },
+            },
           },
         },
-      },
-      orderBy: { submittedAt: "desc" },
-      take: 100,
-    });
-
-    const gradeRecords = await prisma.gradeRecord.findMany({
-      where: { course: courseWhere },
-      include: {
-        student: { select: { name: true } },
-        course: { select: { code: true } },
-      },
-      orderBy: { updatedAt: "desc" },
-      take: 100,
-    });
-
-    const pendingSubmissions = await prisma.assignmentSubmission.findMany({
-      where: {
-        isLatest: true,
-        status: { in: ["SUBMITTED", "RESUBMITTED"] },
-        score: null,
-        assignment: { course: courseWhere },
-      },
-      select: {
-        assignmentId: true,
-        assignment: {
-          select: {
-            title: true,
-            course: { select: { code: true } },
+        orderBy: { submittedAt: "desc" },
+        take: 100,
+      }),
+      prisma.gradeRecord.findMany({
+        where: { course: courseWhere },
+        include: {
+          student: { select: { name: true } },
+          course: { select: { code: true } },
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 100,
+      }),
+      prisma.assignmentSubmission.findMany({
+        where: {
+          isLatest: true,
+          status: { in: ["SUBMITTED", "RESUBMITTED"] },
+          score: null,
+          assignment: { course: courseWhere },
+        },
+        select: {
+          assignmentId: true,
+          assignment: {
+            select: {
+              title: true,
+              course: { select: { code: true } },
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
     const pendingCounts = new Map<string, InstructorPendingGradingCount>();
     for (const submission of pendingSubmissions) {
       const courseCode = submission.assignment.course.code;
