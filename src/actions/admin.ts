@@ -553,20 +553,23 @@ export async function getAdminAnalyticsAction(semester?: string): Promise<{
       }),
     ]);
 
+    const formatTermKey = (term: string, academicYear: number) =>
+      term.includes(String(academicYear)) ? term : `${term} ${academicYear}`;
+
     const availableTerms = Array.from(
-      new Set(allCourses.map((c) => `${c.term} ${c.academicYear}`))
+      new Set(allCourses.map((c) => formatTermKey(c.term, c.academicYear)))
     );
 
     const courses = filterByTerm
-      ? allCourses.filter((c) => `${c.term} ${c.academicYear}` === normalizedSemester)
+      ? allCourses.filter((c) => formatTermKey(c.term, c.academicYear) === normalizedSemester)
       : allCourses;
 
     const filteredEnrollments = filterByTerm
-      ? allEnrollments.filter((e) => `${e.course.term} ${e.course.academicYear}` === normalizedSemester)
+      ? allEnrollments.filter((e) => formatTermKey(e.course.term, e.course.academicYear) === normalizedSemester)
       : allEnrollments;
 
     const filteredQuizAttemptsCount = filterByTerm
-      ? quizAttempts.filter((q) => `${q.quiz.course.term} ${q.quiz.course.academicYear}` === normalizedSemester).length
+      ? quizAttempts.filter((q) => formatTermKey(q.quiz.course.term, q.quiz.course.academicYear) === normalizedSemester).length
       : quizAttempts.length;
 
     const totalStudents = users.filter((u) => u.role === "STUDENT").length;

@@ -2467,7 +2467,7 @@ function AdminReports({
             ? liveAnalytics.availableTerms
             : ["T3 2026", "T2 2026"]
           ).map((term) => (
-            <option key={term} value={term}>{`Semester ${term}`}</option>
+            <option key={term} value={term}>{`Trimester ${term.replace(/^T(\d)/i, "$1")}`}</option>
           ))}
         </select>
       </div>
@@ -2646,7 +2646,7 @@ function AdminReports({
                     ? liveAnalytics.availableTerms
                     : ["T3 2026", "T2 2026"]
                   ).map((term) => (
-                    <option key={term} value={term}>{`Semester ${term}`}</option>
+                    <option key={term} value={term}>{`Trimester ${term.replace(/^T(\d)/i, "$1")}`}</option>
                   ))}
                 </select>
               </div>
