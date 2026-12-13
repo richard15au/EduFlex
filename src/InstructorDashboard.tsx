@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { getSessionUser, getInitials } from "./auth";
 import {
   getInstructorRoster,
@@ -34,10 +36,20 @@ import {
   getStaffMaterialsAction,
   createStaffMaterialAction,
   deleteStaffMaterialAction,
+  getInstructorQuizzesAction,
+  createInstructorQuizAction,
+  updateInstructorQuizAction,
+  deleteInstructorQuizAction,
   type InstructorGradeRecordSummary,
   type InstructorGradingQueueItem,
   type InstructorPendingGradingCount,
+  type LiveInstructorCourseOption,
 } from "./actions/instructor";
+import AiQuizGeneratorModal from "./components/AiQuizGeneratorModal";
+import AiStudyGuideModal from "./components/AiStudyGuideModal";
+import AiAssessmentGeneratorModal from "./components/AiAssessmentGeneratorModal";
+import ManualQuizBuilderModal from "./components/ManualQuizBuilderModal";
+import { downloadMaterialDocx } from "./lib/export-docx";
 import {
   getStudentConversationsAction,
   sendStudentMessageAction,
@@ -1354,9 +1366,11 @@ function MaterialPreviewModal({
                   <span className="text-[10px] text-gray-400">EduFlex Academic LMS</span>
                 </div>
                 <h4 className="text-base font-bold text-gray-900">{material.title}</h4>
-                <p className="text-xs text-gray-600 mt-2 leading-relaxed">
-                  {material.description}
-                </p>
+                <div className="mt-3 space-y-2 text-xs text-gray-700 leading-relaxed [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mt-3 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-gray-900 [&_h3]:mt-2 [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-3 [&_pre]:text-[11px] [&_pre]:text-slate-100 [&_code]:rounded [&_code]:bg-gray-100 [&_code]:px-1 [&_code]:py-0.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {material.description}
+                  </ReactMarkdown>
+                </div>
               </div>
 
               <div className="pt-4 mt-3 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-400 flex-wrap gap-2">
@@ -2459,12 +2473,15 @@ function AssignmentsPage({
 
   // ── New Assessment Modal State ──
   const [isAssessmentModalOpen, setIsAssessmentModalOpen] = useState(false);
+  const [isAiAssessmentOpen, setIsAiAssessmentOpen] = useState(false);
   const [createAssessmentCourse, setCreateAssessmentCourse] = useState("ICT301");
   const [createAssessmentTitle, setCreateAssessmentTitle] = useState("");
   const [createAssessmentDesc, setCreateAssessmentDesc] = useState("");
   const [createAssessmentDue, setCreateAssessmentDue] = useState("");
   const [createAssessmentMaxScore, setCreateAssessmentMaxScore] = useState("100");
   const [createAssessmentWeight, setCreateAssessmentWeight] = useState("25");
+  const [createAssessmentFile, setCreateAssessmentFile] = useState<File | null>(null);
+  const [savingManualAssessment, setSavingManualAssessment] = useState(false);
   const [assessmentErrors, setAssessmentErrors] = useState<Record<string, string>>({});
 
   // ── Edit Modal State ──
@@ -2639,7 +2656,7 @@ function AssignmentsPage({
     setIsAssignmentModalOpen(false);
   };
 
-  const handleSaveAssessment = (publish: boolean) => {
+  const handleSaveAssessment = async (publish: boolean) => {
     const errors: Record<string, string> = {};
 
     if (!createAssessmentTitle.trim()) {
@@ -2665,49 +2682,93 @@ function AssignmentsPage({
       return;
     }
 
-    const formattedDate = formatDueDate(createAssessmentDue);
-    const newAssessment: InstructorAssignmentItem = {
-      id: `assess-${Date.now()}`,
-      title: createAssessmentTitle.trim(),
-      due: formattedDate,
-      submissions: 0,
-      total: courseTotals[createAssessmentCourse] || 30,
-      type: "Assessment",
-      graded: false,
-      maxScore: scoreNum,
-      weight: weightNum,
-      description: createAssessmentDesc.trim(),
-      status: publish ? "Published" : "Draft",
-    };
+    if (savingManualAssessment) return;
+    setSavingManualAssessment(true);
 
-    setCourses((prevCourses) =>
-      prevCourses.map((c) => {
-        if (c.code === createAssessmentCourse) {
-          const currentAssessments = c.assessments || [];
-          return {
-            ...c,
-            assessments: [newAssessment, ...currentAssessments],
-          };
-        }
-        return c;
-      })
-    );
+    try {
+      const formData = new FormData();
+      formData.append("courseCode", createAssessmentCourse);
+      formData.append("title", createAssessmentTitle.trim());
+      formData.append("description", createAssessmentDesc.trim());
+      formData.append("dueDate", createAssessmentDue);
+      formData.append("maxScore", String(scoreNum));
+      formData.append("weightPct", String(weightNum));
+      formData.append("publish", String(publish));
+      if (createAssessmentFile) {
+        formData.append("file", createAssessmentFile);
+      }
 
-    setSelectedCourseCode(createAssessmentCourse);
-    if (publish) {
-      setToastMessage(`Assessment "${createAssessmentTitle.trim()}" published successfully for ${createAssessmentCourse}!`);
-    } else {
-      setToastMessage(`Assessment "${createAssessmentTitle.trim()}" saved as draft for ${createAssessmentCourse}.`);
+      const res = await fetch("/api/assessments", { method: "POST", body: formData });
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        assessment?: {
+          id: string;
+          courseCode: string;
+          title: string;
+          description: string;
+          dueDateIso: string;
+          maxScore: number;
+          weightPct: number;
+          status: "Published" | "Draft";
+          attachmentName: string | null;
+        };
+        error?: string;
+      };
+
+      if (!res.ok || !data.success || !data.assessment) {
+        setAssessmentErrors({ title: data.error || "Failed to save assessment." });
+        return;
+      }
+
+      const saved = data.assessment;
+      const newAssessment: InstructorAssignmentItem = {
+        id: saved.id,
+        title: saved.title,
+        due: formatDueDate(saved.dueDateIso),
+        submissions: 0,
+        total: courseTotals[saved.courseCode] || 30,
+        type: "Assessment",
+        graded: false,
+        maxScore: saved.maxScore,
+        weight: saved.weightPct,
+        description: saved.description,
+        status: saved.status,
+      };
+
+      setCourses((prevCourses) =>
+        prevCourses.map((c) => {
+          if (c.code === saved.courseCode) {
+            const currentAssessments = c.assessments || [];
+            return {
+              ...c,
+              assessments: [newAssessment, ...currentAssessments],
+            };
+          }
+          return c;
+        })
+      );
+
+      setSelectedCourseCode(saved.courseCode);
+      setToastMessage(
+        publish
+          ? `Assessment "${saved.title}" published for ${saved.courseCode}${saved.attachmentName ? ` (attached ${saved.attachmentName})` : ""}!`
+          : `Assessment "${saved.title}" saved as draft for ${saved.courseCode}.`
+      );
+      setTimeout(() => setToastMessage(null), 4000);
+
+      setCreateAssessmentTitle("");
+      setCreateAssessmentDesc("");
+      setCreateAssessmentDue("");
+      setCreateAssessmentMaxScore("100");
+      setCreateAssessmentWeight("25");
+      setCreateAssessmentFile(null);
+      setAssessmentErrors({});
+      setIsAssessmentModalOpen(false);
+    } catch {
+      setAssessmentErrors({ title: "Network error while saving assessment." });
+    } finally {
+      setSavingManualAssessment(false);
     }
-    setTimeout(() => setToastMessage(null), 4000);
-
-    setCreateAssessmentTitle("");
-    setCreateAssessmentDesc("");
-    setCreateAssessmentDue("");
-    setCreateAssessmentMaxScore("100");
-    setCreateAssessmentWeight("25");
-    setAssessmentErrors({});
-    setIsAssessmentModalOpen(false);
   };
 
   const openEditModal = (item: InstructorAssignmentItem, courseCode: string, isAssessment: boolean) => {
@@ -3174,51 +3235,64 @@ function AssignmentsPage({
             )}
           </div>
 
-          {/* + Create ▼ Dropdown */}
-          <div className="relative" ref={createMenuRef}>
+          {/* AI Generate Assessment + New Assessment */}
+          <div className="flex items-center gap-2" ref={createMenuRef}>
             <button
               type="button"
-              onClick={() => setIsCreateMenuOpen((prev) => !prev)}
+              onClick={() => setIsAiAssessmentOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-[#1a3a9e] bg-blue-50 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+            >
+              <span>AI Generate Assessment</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAssessmentModalOpen(true);
+                setAssessmentErrors({});
+              }}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer hover:opacity-95 shadow-xs"
               style={{ background: "#1a3a9e" }}
             >
               <IconPlus className="w-4 h-4" />
-              <span>Create</span>
-              <IconChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCreateMenuOpen ? "rotate-180" : ""}`} />
+              <span>New Assessment</span>
             </button>
-
-            {isCreateMenuOpen && (
-              <div className="absolute right-0 mt-2 w-44 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3.5 py-1 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                  Create
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCreateMenuOpen(false);
-                    setIsAssignmentModalOpen(true);
-                    setAssignmentErrors({});
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
-                  <span className="font-medium">Assignment</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCreateMenuOpen(false);
-                    setIsAssessmentModalOpen(true);
-                    setAssessmentErrors({});
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 flex items-center gap-2.5 transition-colors cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0" />
-                  <span className="font-medium">Assessment</span>
-                </button>
-              </div>
-            )}
           </div>
+
+          {isAiAssessmentOpen && (
+            <AiAssessmentGeneratorModal
+              courses={courses.map((c) => ({ code: c.code, name: c.name }))}
+              defaultCourse={selectedCourseCode || courses[0]?.code || "ICT302"}
+              onClose={() => setIsAiAssessmentOpen(false)}
+              onSaved={(saved) => {
+                const newAssessment: InstructorAssignmentItem = {
+                  id: saved.id,
+                  title: saved.title,
+                  due: formatDueDate(saved.dueDateIso),
+                  submissions: 0,
+                  total: courseTotals[saved.courseCode] || 30,
+                  type: "Assessment",
+                  graded: false,
+                  maxScore: saved.maxScore,
+                  weight: saved.weightPct,
+                  description: saved.description,
+                  status: "Published",
+                };
+                setCourses((prevCourses) =>
+                  prevCourses.map((c) =>
+                    c.code === saved.courseCode
+                      ? { ...c, assessments: [newAssessment, ...(c.assessments || [])] }
+                      : c
+                  )
+                );
+                setSelectedCourseCode(saved.courseCode);
+                setIsAiAssessmentOpen(false);
+                setToastMessage(
+                  `Assessment "${saved.title}" published for ${saved.courseCode} (${saved.chunksIndexed} chunks indexed for AI search)!`
+                );
+                setTimeout(() => setToastMessage(null), 4000);
+              }}
+            />
+          )}
         </div>
       </div>
 
@@ -3813,9 +3887,9 @@ function AssignmentsPage({
 
       {/* ── New Assessment Modal ── */}
       {isAssessmentModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-5">
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-gray-900">New Assessment</h3>
@@ -3823,18 +3897,18 @@ function AssignmentsPage({
                     Weighted Coursework
                   </span>
                 </div>
-                <p className="text-xs text-gray-500 mt-0.5">Configure summative assessment details, weight percentage, and submission rules</p>
+                <p className="text-xs text-gray-500 mt-0.5">Configure summative assessment details, weight percentage, and attach a brief</p>
               </div>
               <button
                 type="button"
-                onClick={() => { setIsAssessmentModalOpen(false); setAssessmentErrors({}); }}
+                onClick={() => { setIsAssessmentModalOpen(false); setCreateAssessmentFile(null); setAssessmentErrors({}); }}
                 className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
               >
                 <IconX className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-4 p-6 overflow-y-auto flex-1">
               {/* Course Selection */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
@@ -3970,32 +4044,58 @@ function AssignmentsPage({
                 </div>
               </div>
 
-              {/* Modal Actions */}
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100 flex-wrap gap-2">
+              {/* Optional Assessment Brief File Upload */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Attach Assessment Brief / Rubric File (PDF, DOCX, TXT, ZIP — optional, max 10 MB)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.md,.zip"
+                    onChange={(e) => setCreateAssessmentFile(e.target.files?.[0] ?? null)}
+                    className="block w-full text-xs text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#1a3a9e] hover:file:bg-blue-100"
+                  />
+                  {createAssessmentFile && (
+                    <button
+                      type="button"
+                      onClick={() => setCreateAssessmentFile(null)}
+                      className="shrink-0 text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 bg-gray-50/70 flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => { setIsAssessmentModalOpen(false); setCreateAssessmentFile(null); setAssessmentErrors({}); }}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => { setIsAssessmentModalOpen(false); setAssessmentErrors({}); }}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
+                  disabled={savingManualAssessment}
+                  onClick={() => void handleSaveAssessment(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-200 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Cancel
+                  {savingManualAssessment ? "Saving..." : "Save Draft"}
                 </button>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSaveAssessment(false)}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-200 transition-colors cursor-pointer"
-                  >
-                    Save Draft
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveAssessment(true)}
-                    className="px-5 py-2.5 rounded-xl text-xs font-semibold text-white transition-colors cursor-pointer hover:opacity-95 shadow-xs"
-                    style={{ background: "#1a3a9e" }}
-                  >
-                    Publish Assessment
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={savingManualAssessment}
+                  onClick={() => void handleSaveAssessment(true)}
+                  className="px-5 py-2.5 rounded-xl text-xs font-semibold text-white transition-colors cursor-pointer hover:opacity-95 shadow-xs disabled:opacity-50"
+                  style={{ background: "#1a3a9e" }}
+                >
+                  {savingManualAssessment ? "Publishing..." : "Publish Assessment"}
+                </button>
               </div>
             </div>
           </div>
@@ -4243,12 +4343,14 @@ interface InstructorQuizItem {
 
 // ── Quizzes Page ──────────────────────────────────────────────────────────────
 function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
-  const [quizzes, setQuizzes] = useState<InstructorQuizItem[]>([
-    { id: "q-1", title: "Sprint 1 Knowledge Check: Serverless Architecture & Next.js SSR", course: "ICT302", date: "Sep 22, 2026", submissions: 3, total: 3, status: "Active", avgScore: null },
-    { id: "q-2", title: "Continuous Progress Review 1: ERD & Connection Pooling", course: "ICT302", date: "Aug 28, 2026", submissions: 3, total: 3, status: "Completed", avgScore: 95 },
-    { id: "q-3", title: "Milestone 2 Architecture Knowledge Check", course: "ICT301", date: "May 10, 2026", submissions: 3, total: 3, status: "Completed", avgScore: 91 },
-    { id: "q-4", title: "Project Lifecycle & Scope Charter Review", course: "ICT301", date: "Mar 18, 2026", submissions: 3, total: 3, status: "Completed", avgScore: 97 },
+  const [quizzes, setQuizzes] = useState<InstructorQuizItem[]>([]);
+  const [quizCourses, setQuizCourses] = useState<LiveInstructorCourseOption[]>([
+    { code: "ICT302", name: "Information Technology Project 2" },
+    { code: "ICT301", name: "Information Technology Project 1" },
   ]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(true);
+  const [isAiGenOpen, setIsAiGenOpen] = useState(false);
+  const [savingQuiz, setSavingQuiz] = useState(false);
 
   const [viewQuiz, setViewQuiz] = useState<InstructorQuizItem | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -4256,19 +4358,42 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [subDeliverables, setSubDeliverables] = useState<SubDeliverableItem[]>(() => getSharedSubDeliverables());
 
+  useEffect(() => {
+    let mounted = true;
+    getInstructorQuizzesAction().then((res) => {
+      if (!mounted) return;
+      if (res.success) {
+        if (res.courses && res.courses.length > 0) {
+          setQuizCourses(res.courses);
+        }
+        if (res.quizzes) {
+          setQuizzes(res.quizzes);
+        }
+      }
+      setLoadingQuizzes(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
   const handleToggleLock = (id: string, title: string, currentlyLocked: boolean) => {
     const updated = toggleSubDeliverableLock(id);
     setSubDeliverables(updated);
-    setToastMessage(`${title} ${currentlyLocked ? "unlocked" : "locked"} for student submissions.`);
-    setTimeout(() => setToastMessage(null), 3000);
+    showToast(`${title} ${currentlyLocked ? "unlocked" : "locked"} for student submissions.`);
   };
-  const [openCourses, setOpenCourses] = useState<Set<string>>(new Set(["ICT301"]));
+  const [openCourses, setOpenCourses] = useState<Set<string>>(new Set(["ICT302", "ICT301"]));
 
   // Form states
   const [formTitle, setFormTitle] = useState("");
-  const [formCourse, setFormCourse] = useState("ICT301");
-  const [formDate, setFormDate] = useState("Sep 15, 2026");
-  const [formStatus, setFormStatus] = useState<"Active" | "Upcoming" | "Completed">("Upcoming");
+  const [formCourse, setFormCourse] = useState("ICT302");
+  const [formDate, setFormDate] = useState("2026-09-25");
+  const [formStatus, setFormStatus] = useState<"Active" | "Upcoming" | "Completed">("Active");
   const [formTotal, setFormTotal] = useState("30");
 
   const statusColor = (s: string) => {
@@ -4277,30 +4402,44 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
     return "bg-gray-100 text-gray-500";
   };
 
-  const handleCreateQuiz = (e: React.FormEvent) => {
+  const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formTitle.trim()) return;
-    const newQ: InstructorQuizItem = {
-      id: `q-${Date.now()}`,
+    if (!formTitle.trim() || savingQuiz) return;
+    setSavingQuiz(true);
+    const res = await createInstructorQuizAction({
+      courseCode: formCourse,
       title: formTitle.trim(),
-      course: formCourse,
-      date: formDate,
-      submissions: formStatus === "Completed" ? parseInt(formTotal, 10) || 30 : 0,
-      total: parseInt(formTotal, 10) || 30,
+      dueDate: formDate,
       status: formStatus,
-      avgScore: formStatus === "Completed" ? 85 : null,
-    };
-    setQuizzes((prev) => [newQ, ...prev]);
-    setOpenCourses((prev) => new Set(prev).add(newQ.course));
+    });
+    setSavingQuiz(false);
+    if (!res.success || !res.quiz) {
+      showToast(res.error || "Failed to save quiz to Neon.");
+      return;
+    }
+    setQuizzes((prev) => [res.quiz!, ...prev]);
+    setOpenCourses((prev) => new Set(prev).add(res.quiz!.course));
     setIsCreateOpen(false);
     setFormTitle("");
-    setToastMessage(`Quiz "${newQ.title}" created successfully!`);
-    setTimeout(() => setToastMessage(null), 3000);
+    showToast(`Quiz "${res.quiz.title}" saved to Neon!`);
   };
 
-  const handleUpdateQuiz = (e: React.FormEvent) => {
+  const handleUpdateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!viewQuiz || !formTitle.trim()) return;
+    if (!viewQuiz || !formTitle.trim() || savingQuiz) return;
+    setSavingQuiz(true);
+    const res = await updateInstructorQuizAction({
+      id: viewQuiz.id,
+      title: formTitle.trim(),
+      courseCode: formCourse,
+      dueDate: formDate,
+      status: formStatus,
+    });
+    setSavingQuiz(false);
+    if (!res.success) {
+      showToast(res.error || "Failed to update quiz.");
+      return;
+    }
     const updated: InstructorQuizItem = {
       ...viewQuiz,
       title: formTitle.trim(),
@@ -4312,8 +4451,19 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
     setOpenCourses((prev) => new Set(prev).add(updated.course));
     setViewQuiz(updated);
     setIsEditOpen(false);
-    setToastMessage(`Quiz "${updated.title}" updated successfully!`);
-    setTimeout(() => setToastMessage(null), 3000);
+    showToast(`Quiz "${updated.title}" updated in Neon!`);
+  };
+
+  const handleDeleteQuiz = async (quiz: InstructorQuizItem) => {
+    if (!window.confirm(`Delete quiz "${quiz.title}" permanently from Neon?`)) return;
+    const res = await deleteInstructorQuizAction(quiz.id);
+    if (!res.success) {
+      showToast(res.error || "Failed to delete quiz.");
+      return;
+    }
+    setQuizzes((prev) => prev.filter((q) => q.id !== quiz.id));
+    setViewQuiz(null);
+    showToast(`Quiz "${quiz.title}" deleted.`);
   };
 
   const openEditModal = (q: typeof viewQuiz) => {
@@ -4339,7 +4489,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
               <h2 className="text-xl font-bold text-gray-900">{viewQuiz.title}</h2>
               <p className="text-sm text-gray-500 mt-1">Scheduled: {viewQuiz.date}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => openEditModal(viewQuiz)}
                 className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors cursor-pointer"
@@ -4348,6 +4498,12 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
               </button>
               <button onClick={() => setActive("grades")} className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer">
                 View Submissions
+              </button>
+              <button
+                onClick={() => void handleDeleteQuiz(viewQuiz)}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
+              >
+                Delete Quiz
               </button>
             </div>
           </div>
@@ -4368,78 +4524,19 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
         </div>
 
         {isEditOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900">Edit Quiz</h3>
-                <button onClick={() => setIsEditOpen(false)} className="text-gray-400 hover:text-gray-600">
-                  <IconX className="w-5 h-5" />
-                </button>
-              </div>
-              <form onSubmit={handleUpdateQuiz} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Quiz Title</label>
-                  <input
-                    type="text"
-                    value={formTitle}
-                    onChange={(e) => setFormTitle(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Course</label>
-                    <select
-                      value={formCourse}
-                      onChange={(e) => setFormCourse(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="ICT302">ICT302</option>
-                      <option value="ICT301">ICT301</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Status</label>
-                    <select
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(e.target.value as "Active" | "Upcoming" | "Completed")}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="Upcoming">Upcoming</option>
-                      <option value="Active">Active</option>
-                      <option value="Completed">Completed</option>
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Date</label>
-                  <input
-                    type="text"
-                    value={formDate}
-                    onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditOpen(false)}
-                    className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-xl"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 text-sm font-semibold text-white rounded-xl"
-                    style={{ background: "#1a3a9e" }}
-                  >
-                    Save Changes
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+          <ManualQuizBuilderModal
+            courses={quizCourses}
+            defaultCourse={viewQuiz.course}
+            editQuizId={viewQuiz.id}
+            onClose={() => setIsEditOpen(false)}
+            onSaved={(updatedQuiz) => {
+              setQuizzes((prev) => prev.map((q) => (q.id === updatedQuiz.id ? updatedQuiz : q)));
+              setOpenCourses((prev) => new Set(prev).add(updatedQuiz.course));
+              setViewQuiz(updatedQuiz);
+              setIsEditOpen(false);
+              showToast(`Quiz "${updatedQuiz.title}" updated (${updatedQuiz.questionCount} questions)!`);
+            }}
+          />
         )}
       </div>
     );
@@ -4452,20 +4549,29 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
       </div>
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="text-2xl font-bold text-gray-900">Quizzes</h1>
-        <button
-          onClick={() => {
-            setFormTitle("");
-            setFormCourse("ICT301");
-            setFormDate("Sep 15, 2026");
-            setFormStatus("Upcoming");
-            setFormTotal("30");
-            setIsCreateOpen(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
-          style={{ background: "#1a3a9e" }}
-        >
-          <IconPlus /><span>New Quiz</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsAiGenOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-[#1a3a9e] bg-blue-50 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+          >
+            <span>AI Generate Quiz</span>
+          </button>
+          <button
+            onClick={() => {
+              setFormTitle("");
+              setFormCourse(quizCourses[0]?.code || "ICT302");
+              setFormDate(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+              setFormStatus("Active");
+              setFormTotal("30");
+              setIsCreateOpen(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
+            style={{ background: "#1a3a9e" }}
+          >
+            <IconPlus /><span>New Quiz</span>
+          </button>
+        </div>
       </div>
 
       {toastMessage && (
@@ -4475,12 +4581,13 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
         </div>
       )}
 
+      {loadingQuizzes ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
+          Loading quizzes from Neon...
+        </div>
+      ) : (
       <div className="space-y-3">
-        {[
-          { code: "ICT301", name: "Information Technology Project 1" },
-          { code: "ICT272", name: "Web Design and Development" },
-          { code: "ICT126", name: "Artificial Intelligence" },
-        ].map((course) => {
+        {quizCourses.map((course) => {
           const courseQuizzes = quizzes.filter((q) => q.course === course.code);
           const isOpen = openCourses.has(course.code);
           return (
@@ -4542,92 +4649,34 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
           );
         })}
       </div>
+      )}
+
+      {isAiGenOpen && (
+        <AiQuizGeneratorModal
+          courses={quizCourses}
+          defaultCourse={quizCourses[0]?.code || "ICT302"}
+          onClose={() => setIsAiGenOpen(false)}
+          onSaved={(savedQuiz) => {
+            setQuizzes((prev) => [savedQuiz, ...prev]);
+            setOpenCourses((prev) => new Set(prev).add(savedQuiz.course));
+            setIsAiGenOpen(false);
+            showToast(`AI Quiz "${savedQuiz.title}" saved to Neon with ${savedQuiz.questionCount} questions!`);
+          }}
+        />
+      )}
 
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-4 border-b pb-3 border-gray-100">
-              <h3 className="text-lg font-bold text-gray-900">Create New Quiz</h3>
-              <button onClick={() => setIsCreateOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <IconX className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateQuiz} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Quiz Title</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Chapter 4 Knowledge Check"
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Course</label>
-                  <select
-                    value={formCourse}
-                    onChange={(e) => setFormCourse(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="ICT302">ICT302</option>
-                    <option value="ICT301">ICT301</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Status</label>
-                  <select
-                    value={formStatus}
-                    onChange={(e) => setFormStatus(e.target.value as "Active" | "Upcoming" | "Completed")}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Upcoming">Upcoming</option>
-                    <option value="Active">Active</option>
-                    <option value="Completed">Completed</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Date</label>
-                  <input
-                    type="text"
-                    value={formDate}
-                    onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Total Enrolled</label>
-                  <input
-                    type="number"
-                    value={formTotal}
-                    onChange={(e) => setFormTotal(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(false)}
-                  className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-sm font-semibold text-white rounded-xl cursor-pointer"
-                  style={{ background: "#1a3a9e" }}
-                >
-                  Create Quiz
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ManualQuizBuilderModal
+          courses={quizCourses}
+          defaultCourse={quizCourses[0]?.code || "ICT302"}
+          onClose={() => setIsCreateOpen(false)}
+          onSaved={(savedQuiz) => {
+            setQuizzes((prev) => [savedQuiz, ...prev]);
+            setOpenCourses((prev) => new Set(prev).add(savedQuiz.course));
+            setIsCreateOpen(false);
+            showToast(`Quiz "${savedQuiz.title}" created with ${savedQuiz.questionCount} questions!`);
+          }}
+        />
       )}
     </div>
   );
@@ -4642,6 +4691,7 @@ function LearningMaterialsPage() {
   const [previewMaterial, setPreviewMaterial] = useState<LearningMaterialItem | null>(null);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
   const [openCourses, setOpenCourses] = useState<Set<string>>(new Set());
   const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set());
   const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
@@ -4691,10 +4741,19 @@ function LearningMaterialsPage() {
   };
 
   const handleDownload = (m: LearningMaterialItem) => {
-    setDownloadToast(`${m.title} (${m.size})`);
-    setTimeout(() => {
-      setDownloadToast(null);
-    }, 3500);
+    void downloadMaterialDocx({
+      title: m.title,
+      course: m.course,
+      courseName: m.courseName,
+      week: m.week,
+      date: m.date,
+      description: m.description,
+    }).then((fileName) => {
+      setDownloadToast(`Downloaded ${fileName}`);
+      setTimeout(() => {
+        setDownloadToast(null);
+      }, 3500);
+    });
   };
 
   const handleUploadSubmit = (e: React.FormEvent) => {
@@ -4808,14 +4867,59 @@ function LearningMaterialsPage() {
       </div>
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Learning Materials</h1>
-        <button
-          onClick={() => setIsUploadOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
-          style={{ background: "#1a3a9e" }}
-        >
-          <IconUpload /><span>Upload Material</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsAiGuideOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-[#1a3a9e] bg-blue-50 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+          >
+            <span>AI Study Guide</span>
+          </button>
+          <button
+            onClick={() => setIsUploadOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
+            style={{ background: "#1a3a9e" }}
+          >
+            <IconUpload /><span>Upload Material</span>
+          </button>
+        </div>
       </div>
+
+      {isAiGuideOpen && (
+        <AiStudyGuideModal
+          courses={[
+            { code: "ICT302", name: "Information Technology Project 2" },
+            { code: "ICT301", name: "Information Technology Project 1" },
+          ]}
+          defaultCourse="ICT302"
+          onClose={() => setIsAiGuideOpen(false)}
+          onSaved={({ title, chunksIndexed }) => {
+            setIsAiGuideOpen(false);
+            hasMutatedMatRef.current = false;
+            getStaffMaterialsAction().then((res) => {
+              if (!res.success || !res.materials) return;
+              const iconMap: Record<string, string> = { Slides: "📊", Document: "📄", Video: "🎥" };
+              setMaterials(
+                res.materials.map((m) => ({
+                  id: m.id,
+                  title: m.title,
+                  course: m.courseCode,
+                  courseName: m.courseTitle,
+                  type: m.type,
+                  category: m.category,
+                  week: m.week ?? undefined,
+                  size: m.size,
+                  date: m.date,
+                  icon: iconMap[m.type] || "📄",
+                  description: m.description,
+                }))
+              );
+            });
+            setDownloadToast(`Saved "${title}" (${chunksIndexed} chunks indexed for AI search)`);
+            setTimeout(() => setDownloadToast(null), 4000);
+          }}
+        />
+      )}
 
       <div className="flex flex-col sm:flex-row gap-2 mb-5">
         <label className="relative flex-1">

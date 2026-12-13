@@ -3,13 +3,15 @@
 // ORM: Prisma 6.x
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [vector]
 }
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
@@ -671,4 +673,37 @@ model Verification {
   updatedAt  DateTime @updatedAt
 
   @@index([identifier])
+}
+
+// ─── AI Layer (pgvector RAG + Usage Telemetry) ────────────────────────────────
+
+model KnowledgeChunk {
+  id         String                       @id @default(cuid())
+  sourceType String                       // "COURSE" | "MATERIAL" | "ASSIGNMENT" | "ANNOUNCEMENT"
+  sourceId   String
+  chunkIndex Int                          @default(0)
+  courseId   String?
+  visibility String                       @default("STUDENT") // "STUDENT" | "INSTRUCTOR" | "ADMIN"
+  title      String
+  content    String
+  embedding  Unsupported("vector(1536)")?
+  updatedAt  DateTime                     @updatedAt
+
+  @@unique([sourceType, sourceId, chunkIndex])
+  @@index([courseId, visibility])
+  @@index([sourceType, sourceId])
+}
+
+model AiUsageLog {
+  id               String   @id @default(cuid())
+  userId           String
+  role             String
+  portal           String
+  model            String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([portal, createdAt])
 }

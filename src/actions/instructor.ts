@@ -1274,3 +1274,468 @@ export async function saveInstructorAssignmentGrade(input: {
     return { success: false, error: "Unable to save this grade. Please try again." };
   }
 }
+
+// ── Live Neon Quiz Management & AI Authoring Persistence ─────────────────────
+
+export interface LiveInstructorQuiz {
+  id: string;
+  title: string;
+  description: string;
+  course: string;
+  courseTitle: string;
+  dueDateIso: string;
+  date: string;
+  submissions: number;
+  total: number;
+  status: "Active" | "Upcoming" | "Completed";
+  publishStatus: "DRAFT" | "PUBLISHED" | "SCHEDULED" | "ARCHIVED";
+  avgScore: number | null;
+  questionCount: number;
+  timeLimitMins: number;
+  weightPct: number;
+}
+
+export interface LiveInstructorCourseOption {
+  code: string;
+  name: string;
+}
+
+export interface GeneratedQuizQuestionInput {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+  points?: number;
+}
+
+function formatQuizDate(d: Date): string {
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "Australia/Sydney",
+  });
+}
+
+function deriveQuizUiStatus(
+  publishStatus: "DRAFT" | "PUBLISHED" | "SCHEDULED" | "ARCHIVED",
+  dueDate: Date,
+  now: Date
+): "Active" | "Upcoming" | "Completed" {
+  if (publishStatus === "ARCHIVED" || dueDate < now) return "Completed";
+  if (publishStatus === "DRAFT" || publishStatus === "SCHEDULED") return "Upcoming";
+  return "Active";
+}
+
+export async function getInstructorQuizzesAction(): Promise<{
+  success: boolean;
+  courses?: LiveInstructorCourseOption[];
+  quizzes?: LiveInstructorQuiz[];
+  error?: string;
+}> {
+  try {
+    const auth = await requireInstructorOrAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const courseWhere: Prisma.CourseWhereInput =
+      auth.user.role === "instructor" ? { instructorId: auth.user.id } : {};
+
+    const [courses, quizRows] = await Promise.all([
+      prisma.course.findMany({
+        where: courseWhere,
+        select: { code: true, title: true },
+        orderBy: { code: "desc" },
+      }),
+      prisma.quiz.findMany({
+        where: { course: courseWhere },
+        include: {
+          course: {
+            select: {
+              code: true,
+              title: true,
+              _count: { select: { enrollments: true } },
+            },
+          },
+          _count: { select: { questions: true } },
+          attempts: {
+            where: { status: "SUBMITTED" },
+            select: { studentId: true, percentage: true },
+          },
+        },
+        orderBy: [{ dueDate: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
+
+    const now = new Date();
+    const quizzes: LiveInstructorQuiz[] = quizRows.map((q) => {
+      const uniqueSubmitters = new Set(q.attempts.map((a) => a.studentId)).size;
+      const pcts = q.attempts
+        .map((a) => a.percentage)
+        .filter((p): p is number => typeof p === "number");
+      const avgScore =
+        pcts.length > 0
+          ? Math.round(pcts.reduce((sum, v) => sum + v, 0) / pcts.length)
+          : null;
+
+      return {
+        id: q.id,
+        title: q.title,
+        description: q.description ?? "",
+        course: q.course.code,
+        courseTitle: q.course.title,
+        dueDateIso: q.dueDate.toISOString().slice(0, 10),
+        date: formatQuizDate(q.dueDate),
+        submissions: uniqueSubmitters,
+        total: q.course._count.enrollments,
+        status: deriveQuizUiStatus(q.status, q.dueDate, now),
+        publishStatus: q.status,
+        avgScore,
+        questionCount: q._count.questions,
+        timeLimitMins: q.timeLimitMins,
+        weightPct: q.weightPct,
+      };
+    });
+
+    return {
+      success: true,
+      courses: courses.map((c) => ({ code: c.code, name: c.title })),
+      quizzes,
+    };
+  } catch (error) {
+    console.error("[getInstructorQuizzesAction error]:", error);
+    return { success: false, error: "Failed to load quizzes from Neon database." };
+  }
+}
+
+export async function createInstructorQuizAction(input: {
+  courseCode: string;
+  title: string;
+  description?: string;
+  dueDate: string;
+  status?: "Active" | "Upcoming" | "Completed";
+  timeLimitMins?: number;
+  weightPct?: number;
+  questions?: GeneratedQuizQuestionInput[];
+}): Promise<{ success: boolean; quiz?: LiveInstructorQuiz; error?: string }> {
+  try {
+    const auth = await requireInstructorOrAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const title = input.title.trim();
+    if (!title) {
+      return { success: false, error: "Quiz title is required." };
+    }
+
+    const course = await prisma.course.findFirst({
+      where: {
+        code: input.courseCode.trim().toUpperCase(),
+        ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
+      },
+      include: { _count: { select: { enrollments: true } } },
+    });
+
+    if (!course) {
+      return { success: false, error: `Course ${input.courseCode} not found or not assigned to you.` };
+    }
+
+    const parsedDate = new Date(input.dueDate);
+    const dueDate = Number.isNaN(parsedDate.getTime())
+      ? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+      : parsedDate;
+
+    const publishStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED" =
+      input.status === "Completed"
+        ? "ARCHIVED"
+        : "PUBLISHED";
+
+    const questions = (input.questions ?? []).filter(
+      (q) => q.prompt?.trim() && Array.isArray(q.options) && q.options.length >= 2
+    );
+
+    const maxScore =
+      questions.length > 0
+        ? questions.reduce((sum, q) => sum + (q.points ?? 1), 0)
+        : 15;
+
+    const created = await prisma.quiz.create({
+      data: {
+        courseId: course.id,
+        title,
+        description: input.description?.trim() || null,
+        dueDate,
+        timeLimitMins: input.timeLimitMins ?? 30,
+        attemptsAllowed: 1,
+        weightPct: input.weightPct ?? 5,
+        maxScore,
+        status: publishStatus,
+        ...(questions.length > 0
+          ? {
+              questions: {
+                create: questions.map((q, idx) => ({
+                  questionNumber: idx + 1,
+                  prompt: q.prompt.trim(),
+                  optionsJson: q.options.map((o) => o.trim()),
+                  correctIndex: Math.min(Math.max(q.correctIndex, 0), q.options.length - 1),
+                  explanation: q.explanation?.trim() || null,
+                  points: q.points ?? 1,
+                })),
+              },
+            }
+          : {}),
+      },
+    });
+
+    return {
+      success: true,
+      quiz: {
+        id: created.id,
+        title: created.title,
+        description: created.description ?? "",
+        course: course.code,
+        courseTitle: course.title,
+        dueDateIso: created.dueDate.toISOString().slice(0, 10),
+        date: formatQuizDate(created.dueDate),
+        submissions: 0,
+        total: course._count.enrollments,
+        status: input.status ?? deriveQuizUiStatus(created.status, created.dueDate, new Date()),
+        publishStatus: created.status,
+        avgScore: null,
+        questionCount: questions.length,
+        timeLimitMins: created.timeLimitMins,
+        weightPct: created.weightPct,
+      },
+    };
+  } catch (error) {
+    console.error("[createInstructorQuizAction error]:", error);
+    return { success: false, error: "Failed to save quiz to Neon database." };
+  }
+}
+
+export async function getInstructorQuizDetailAction(quizId: string): Promise<{
+  success: boolean;
+  quiz?: {
+    id: string;
+    title: string;
+    description: string;
+    courseCode: string;
+    dueDateIso: string;
+    status: "Active" | "Upcoming" | "Completed";
+    timeLimitMins: number;
+    weightPct: number;
+    questions: GeneratedQuizQuestionInput[];
+  };
+  error?: string;
+}> {
+  try {
+    const auth = await requireInstructorOrAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const row = await prisma.quiz.findFirst({
+      where: {
+        id: quizId,
+        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
+      },
+      include: {
+        course: { select: { code: true } },
+        questions: { orderBy: { questionNumber: "asc" } },
+      },
+    });
+
+    if (!row) {
+      return { success: false, error: "Quiz not found." };
+    }
+
+    const questions: GeneratedQuizQuestionInput[] = row.questions.map((q) => {
+      const rawOpts = Array.isArray(q.optionsJson)
+        ? q.optionsJson.map((o) => String(o))
+        : ["", "", "", ""];
+      while (rawOpts.length < 4) rawOpts.push("");
+      return {
+        prompt: q.prompt,
+        options: rawOpts.slice(0, 4),
+        correctIndex: q.correctIndex,
+        explanation: q.explanation ?? "",
+        points: q.points,
+      };
+    });
+
+    return {
+      success: true,
+      quiz: {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? "",
+        courseCode: row.course.code,
+        dueDateIso: row.dueDate.toISOString().slice(0, 10),
+        status: deriveQuizUiStatus(row.status, row.dueDate, new Date()),
+        timeLimitMins: row.timeLimitMins,
+        weightPct: row.weightPct,
+        questions,
+      },
+    };
+  } catch (error) {
+    console.error("[getInstructorQuizDetailAction error]:", error);
+    return { success: false, error: "Failed to load quiz details." };
+  }
+}
+
+export async function updateInstructorQuizAction(input: {
+  id: string;
+  title: string;
+  description?: string;
+  courseCode?: string;
+  dueDate?: string;
+  status?: "Active" | "Upcoming" | "Completed";
+  timeLimitMins?: number;
+  weightPct?: number;
+  questions?: GeneratedQuizQuestionInput[];
+}): Promise<{ success: boolean; quiz?: LiveInstructorQuiz; error?: string }> {
+  try {
+    const auth = await requireInstructorOrAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const existing = await prisma.quiz.findFirst({
+      where: {
+        id: input.id,
+        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
+      },
+      include: {
+        course: { select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } } },
+        attempts: { where: { status: "SUBMITTED" }, select: { studentId: true, percentage: true } },
+        _count: { select: { questions: true } },
+      },
+    });
+    if (!existing) {
+      return { success: false, error: "Quiz not found." };
+    }
+
+    let targetCourse = existing.course;
+    if (input.courseCode && input.courseCode.trim().toUpperCase() !== existing.course.code) {
+      const found = await prisma.course.findFirst({
+        where: {
+          code: input.courseCode.trim().toUpperCase(),
+          ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
+        },
+        select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } },
+      });
+      if (found) targetCourse = found;
+    }
+
+    const parsedDate = input.dueDate ? new Date(input.dueDate) : null;
+    const dueDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : existing.dueDate;
+    const publishStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED" =
+      input.status === "Completed" ? "ARCHIVED" : "PUBLISHED";
+
+    const cleanQuestions = Array.isArray(input.questions)
+      ? input.questions.filter(
+          (q) => q.prompt?.trim() && Array.isArray(q.options) && q.options.length >= 2
+        )
+      : null;
+
+    const maxScore =
+      cleanQuestions && cleanQuestions.length > 0
+        ? cleanQuestions.reduce((sum, q) => sum + (q.points ?? 1), 0)
+        : existing.maxScore;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (cleanQuestions !== null) {
+        await tx.quizQuestion.deleteMany({ where: { quizId: existing.id } });
+      }
+      return tx.quiz.update({
+        where: { id: existing.id },
+        data: {
+          title: input.title.trim() || existing.title,
+          ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+          courseId: targetCourse.id,
+          dueDate,
+          status: publishStatus,
+          ...(input.timeLimitMins !== undefined ? { timeLimitMins: input.timeLimitMins } : {}),
+          ...(input.weightPct !== undefined ? { weightPct: input.weightPct } : {}),
+          maxScore,
+          ...(cleanQuestions && cleanQuestions.length > 0
+            ? {
+                questions: {
+                  create: cleanQuestions.map((q, idx) => ({
+                    questionNumber: idx + 1,
+                    prompt: q.prompt.trim(),
+                    optionsJson: q.options.map((o) => o.trim()),
+                    correctIndex: Math.min(Math.max(q.correctIndex, 0), q.options.length - 1),
+                    explanation: q.explanation?.trim() || null,
+                    points: q.points ?? 1,
+                  })),
+                },
+              }
+            : {}),
+        },
+      });
+    });
+
+    const uniqueSubmitters = new Set(existing.attempts.map((a) => a.studentId)).size;
+    const pcts = existing.attempts
+      .map((a) => a.percentage)
+      .filter((p): p is number => typeof p === "number");
+    const avgScore =
+      pcts.length > 0 ? Math.round(pcts.reduce((s, v) => s + v, 0) / pcts.length) : null;
+
+    return {
+      success: true,
+      quiz: {
+        id: updated.id,
+        title: updated.title,
+        description: updated.description ?? "",
+        course: targetCourse.code,
+        courseTitle: targetCourse.title,
+        dueDateIso: updated.dueDate.toISOString().slice(0, 10),
+        date: formatQuizDate(updated.dueDate),
+        submissions: uniqueSubmitters,
+        total: targetCourse._count.enrollments,
+        status: input.status ?? deriveQuizUiStatus(updated.status, updated.dueDate, new Date()),
+        publishStatus: updated.status,
+        avgScore,
+        questionCount: cleanQuestions ? cleanQuestions.length : existing._count.questions,
+        timeLimitMins: updated.timeLimitMins,
+        weightPct: updated.weightPct,
+      },
+    };
+  } catch (error) {
+    console.error("[updateInstructorQuizAction error]:", error);
+    return { success: false, error: "Failed to update quiz." };
+  }
+}
+
+export async function deleteInstructorQuizAction(
+  id: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const auth = await requireInstructorOrAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const existing = await prisma.quiz.findFirst({
+      where: {
+        id,
+        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Quiz not found." };
+    }
+
+    await prisma.quiz.delete({ where: { id: existing.id } });
+    return { success: true };
+  } catch (error) {
+    console.error("[deleteInstructorQuizAction error]:", error);
+    return { success: false, error: "Failed to delete quiz." };
+  }
+}
+
