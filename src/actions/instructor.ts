@@ -644,7 +644,6 @@ export async function getStaffMaterialsAction(): Promise<{
     if (!auth.ok) return { success: false, error: auth.error };
 
     const list = await prisma.learningMaterial.findMany({
-      where: auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {},
       include: { course: { select: { code: true, title: true } } },
       orderBy: { publishedAt: "desc" },
     });
@@ -1339,17 +1338,12 @@ export async function getInstructorQuizzesAction(): Promise<{
       return { success: false, error: auth.error };
     }
 
-    const courseWhere: Prisma.CourseWhereInput =
-      auth.user.role === "instructor" ? { instructorId: auth.user.id } : {};
-
     const [courses, quizRows] = await Promise.all([
       prisma.course.findMany({
-        where: courseWhere,
         select: { code: true, title: true },
         orderBy: { code: "desc" },
       }),
       prisma.quiz.findMany({
-        where: { course: courseWhere },
         include: {
           course: {
             select: {
@@ -1431,10 +1425,7 @@ export async function createInstructorQuizAction(input: {
     }
 
     const course = await prisma.course.findFirst({
-      where: {
-        code: input.courseCode.trim().toUpperCase(),
-        ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
-      },
+      where: { code: input.courseCode.trim().toUpperCase() },
       include: { _count: { select: { enrollments: true } } },
     });
 
@@ -1537,10 +1528,7 @@ export async function getInstructorQuizDetailAction(quizId: string): Promise<{
     }
 
     const row = await prisma.quiz.findFirst({
-      where: {
-        id: quizId,
-        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
-      },
+      where: { id: quizId },
       include: {
         course: { select: { code: true } },
         questions: { orderBy: { questionNumber: "asc" } },
@@ -1603,10 +1591,7 @@ export async function updateInstructorQuizAction(input: {
     }
 
     const existing = await prisma.quiz.findFirst({
-      where: {
-        id: input.id,
-        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
-      },
+      where: { id: input.id },
       include: {
         course: { select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } } },
         attempts: { where: { status: "SUBMITTED" }, select: { studentId: true, percentage: true } },
@@ -1620,10 +1605,7 @@ export async function updateInstructorQuizAction(input: {
     let targetCourse = existing.course;
     if (input.courseCode && input.courseCode.trim().toUpperCase() !== existing.course.code) {
       const found = await prisma.course.findFirst({
-        where: {
-          code: input.courseCode.trim().toUpperCase(),
-          ...(auth.user.role === "instructor" ? { instructorId: auth.user.id } : {}),
-        },
+        where: { code: input.courseCode.trim().toUpperCase() },
         select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } },
       });
       if (found) targetCourse = found;
@@ -1721,10 +1703,7 @@ export async function deleteInstructorQuizAction(
     }
 
     const existing = await prisma.quiz.findFirst({
-      where: {
-        id,
-        ...(auth.user.role === "instructor" ? { course: { instructorId: auth.user.id } } : {}),
-      },
+      where: { id },
       select: { id: true },
     });
     if (!existing) {
