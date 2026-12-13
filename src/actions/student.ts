@@ -179,31 +179,49 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
     }
 
     const studentId = session.user.id;
+    const now = new Date();
 
-    // 1. Fetch this student's active and completed enrollments.
-    const enrollments = await prisma.enrollment.findMany({
-      where: {
-        studentId,
-        status: { in: ["ENROLLED", "COMPLETED"] },
-      },
-      include: {
-        course: {
-          include: {
-            instructor: {
-              select: { name: true, email: true },
-            },
-            _count: {
-              select: {
-                assignments: { where: { status: "PUBLISHED" } },
-                quizzes: { where: { status: "PUBLISHED" } },
-                materials: { where: { isPublished: true } },
+    // Batch 1: Queries depending only on studentId (parallelized)
+    const [enrollments, gradesRecords, announcementReads, serverTime] = await Promise.all([
+      prisma.enrollment.findMany({
+        where: {
+          studentId,
+          status: { in: ["ENROLLED", "COMPLETED"] },
+        },
+        include: {
+          course: {
+            include: {
+              instructor: {
+                select: { name: true, email: true },
+              },
+              _count: {
+                select: {
+                  assignments: { where: { status: "PUBLISHED" } },
+                  quizzes: { where: { status: "PUBLISHED" } },
+                  materials: { where: { isPublished: true } },
+                },
               },
             },
           },
         },
-      },
-      orderBy: [{ semester: "desc" }, { course: { code: "asc" } }],
-    });
+        orderBy: [{ semester: "desc" }, { course: { code: "asc" } }],
+      }),
+      prisma.gradeRecord.findMany({
+        where: {
+          studentId,
+          isReleased: true,
+        },
+        include: {
+          course: { select: { code: true, title: true } },
+        },
+        orderBy: { releasedAt: "desc" },
+      }),
+      prisma.announcementRead.findMany({
+        where: { userId: studentId },
+        select: { announcementId: true },
+      }),
+      getNeonServerTime(),
+    ]);
 
     const enrolledCourseIds = enrollments.map((e) => e.courseId);
     const activeCourseIds = enrollments
@@ -234,41 +252,80 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       };
     });
 
-    // 2. Fetch upcoming assignments with student's latest submission
-    const now = new Date();
-    const upcomingAssignments = await prisma.assignment.findMany({
-      where: {
-        courseId: { in: activeCourseIds },
-        status: "PUBLISHED",
-      },
-      include: {
-        course: { select: { code: true, title: true } },
-        submissions: {
-          where: { studentId, isLatest: true },
-          select: { id: true, status: true, score: true, maxScore: true },
+    // Batch 2: Course-scoped queries (parallelized)
+    const [
+      upcomingAssignments,
+      upcomingQuizzes,
+      announcementsRaw,
+      materialsCount,
+      assignmentsDueCount,
+      quizzesUpcomingCount,
+    ] = await Promise.all([
+      prisma.assignment.findMany({
+        where: {
+          courseId: { in: activeCourseIds },
+          status: "PUBLISHED",
         },
-      },
-      orderBy: { dueDate: "asc" },
-      take: 8,
-    });
-
-    // 3. Fetch upcoming quizzes with student's attempts
-    const upcomingQuizzes = await prisma.quiz.findMany({
-      where: {
-        courseId: { in: activeCourseIds },
-        status: "PUBLISHED",
-      },
-      include: {
-        course: { select: { code: true, title: true } },
-        attempts: {
-          where: { studentId },
-          orderBy: { attemptNumber: "desc" },
-          select: { id: true, status: true, score: true, maxScore: true },
+        include: {
+          course: { select: { code: true, title: true } },
+          submissions: {
+            where: { studentId, isLatest: true },
+            select: { id: true, status: true, score: true, maxScore: true },
+          },
         },
-      },
-      orderBy: { dueDate: "asc" },
-      take: 5,
-    });
+        orderBy: { dueDate: "asc" },
+        take: 8,
+      }),
+      prisma.quiz.findMany({
+        where: {
+          courseId: { in: activeCourseIds },
+          status: "PUBLISHED",
+        },
+        include: {
+          course: { select: { code: true, title: true } },
+          attempts: {
+            where: { studentId },
+            orderBy: { attemptNumber: "desc" },
+            select: { id: true, status: true, score: true, maxScore: true },
+          },
+        },
+        orderBy: { dueDate: "asc" },
+        take: 5,
+      }),
+      prisma.announcement.findMany({
+        where: {
+          status: "PUBLISHED",
+          OR: [
+            { audience: "ALL_USERS" },
+            { audience: "STUDENTS" },
+            { courseId: { in: enrolledCourseIds } },
+          ],
+        },
+        include: {
+          course: { select: { code: true } },
+        },
+        orderBy: { publishedAt: "desc" },
+        take: 6,
+      }),
+      prisma.learningMaterial.count({
+        where: { courseId: { in: activeCourseIds }, isPublished: true, publishedAt: { lte: now } },
+      }),
+      prisma.assignment.count({
+        where: {
+          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
+          OR: [
+            { submissions: { none: { studentId, isLatest: true } } },
+            { submissions: { some: { studentId, isLatest: true, status: "RETURNED" } } },
+          ],
+        },
+      }),
+      prisma.quiz.count({
+        where: {
+          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
+          attempts: { none: { studentId } },
+        },
+      }),
+    ]);
 
     // Keep only actionable upcoming or overdue work in the deadline feed.
     const deadlines: StudentDeadlineItem[] = [
@@ -311,18 +368,6 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
         ? Date.parse(a.dueDate) - Date.parse(b.dueDate)
         : a.isOverdue ? -1 : 1);
 
-    // 4. Fetch released grades
-    const gradesRecords = await prisma.gradeRecord.findMany({
-      where: {
-        studentId,
-        isReleased: true,
-      },
-      include: {
-        course: { select: { code: true, title: true } },
-      },
-      orderBy: { releasedAt: "desc" },
-    });
-
     const recentGrades: StudentGradeItem[] = gradesRecords.map((g) => ({
       id: g.id,
       courseCode: g.course.code,
@@ -338,28 +383,7 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       releasedAt: g.releasedAt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
     }));
 
-    // 5. Fetch announcements
-    const announcementReads = await prisma.announcementRead.findMany({
-      where: { userId: studentId },
-      select: { announcementId: true },
-    });
     const readIds = new Set(announcementReads.map((r) => r.announcementId));
-
-    const announcementsRaw = await prisma.announcement.findMany({
-      where: {
-        status: "PUBLISHED",
-        OR: [
-          { audience: "ALL_USERS" },
-          { audience: "STUDENTS" },
-          { courseId: { in: enrolledCourseIds } },
-        ],
-      },
-      include: {
-        course: { select: { code: true } },
-      },
-      orderBy: { publishedAt: "desc" },
-      take: 6,
-    });
 
     const announcements: StudentAnnouncementItem[] = announcementsRaw.map((a) => ({
       id: a.id,
@@ -374,28 +398,6 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       isRead: readIds.has(a.id),
     }));
 
-    // Total learning materials
-    const [materialsCount, assignmentsDueCount, quizzesUpcomingCount] = await Promise.all([
-      prisma.learningMaterial.count({
-        where: { courseId: { in: activeCourseIds }, isPublished: true, publishedAt: { lte: now } },
-      }),
-      prisma.assignment.count({
-        where: {
-          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
-          OR: [
-            { submissions: { none: { studentId, isLatest: true } } },
-            { submissions: { some: { studentId, isLatest: true, status: "RETURNED" } } },
-          ],
-        },
-      }),
-      prisma.quiz.count({
-        where: {
-          courseId: { in: activeCourseIds }, status: "PUBLISHED", dueDate: { gte: now },
-          attempts: { none: { studentId } },
-        },
-      }),
-    ]);
-
     const activeCoursesCount = courses.filter((c) => c.status === "Active").length;
 
     const stats: StudentDashboardStats = {
@@ -404,9 +406,6 @@ export async function getStudentDashboardData(): Promise<StudentDashboardRespons
       quizzesUpcomingCount,
       learningMaterialsCount: materialsCount,
     };
-
-    // 6. Task 3.5: Authoritative database timestamp directly from Neon PostgreSQL
-    const serverTime = await getNeonServerTime();
 
     return {
       success: true,
