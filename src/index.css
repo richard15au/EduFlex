@@ -471,36 +471,12 @@ body,
   --admin-danger: #ffb4b5;
 }
 
-.admin-shell .admin-sidebar,
 .admin-shell .admin-topbar {
   background: var(--admin-surface) !important;
   border-color: var(--admin-line) !important;
 }
 
-.admin-shell .admin-sidebar { border-right: 1px solid var(--admin-line); }
-.admin-shell .admin-brand { min-height: 64px; border-color: var(--admin-line); }
-.admin-shell .admin-brand-mark {
-  width: 36px;
-  height: 36px;
-  padding: 7px;
-  border-radius: 9px;
-  background: var(--admin-brand);
-  color: white;
-}
-
-.admin-shell .admin-wordmark { font-size: 19px; color: var(--admin-ink); }
-.admin-shell .admin-brand-caption { font-size: 11px; color: var(--admin-muted); }
-.admin-shell .admin-sidebar button { color: var(--admin-muted); }
-.admin-shell .admin-sidebar button:hover { color: var(--admin-ink); background: var(--admin-subtle); }
-.admin-shell .admin-sidebar nav button { min-height: 40px; border-radius: var(--admin-control-radius); }
 .admin-shell .admin-sidebar nav button > svg { width: 18px; height: 18px; }
-.admin-shell .admin-sidebar nav .admin-nav-active {
-  background: var(--admin-tint);
-  color: var(--admin-accent);
-  box-shadow: inset 3px 0 var(--admin-accent);
-}
-.admin-shell .admin-sidebar > .border-t { border-color: var(--admin-line); }
-.admin-shell .admin-brand button span { color: var(--admin-accent); }
 .admin-shell .admin-search { max-width: 38rem; }
 .admin-shell .admin-search input { height: 38px; background: var(--admin-subtle); }
 .admin-shell .admin-search button[type="submit"] {

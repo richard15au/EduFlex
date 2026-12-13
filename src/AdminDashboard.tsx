@@ -255,9 +255,10 @@ function AdminSidebar({
         className={`admin-sidebar fixed top-0 left-0 h-full flex flex-col z-50 md:z-30 transition-all duration-300 ${w} ${
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full md:translate-x-0"
         }`}
+        style={{ background: "#1a3a9e" }}
       >
         {/* Branding */}
-        <div className={`admin-brand flex items-center border-b ${collapsed ? "justify-center px-0" : "px-4 gap-2"}`}>
+        <div className={`flex items-center pt-5 pb-4 border-b border-white/10 ${collapsed ? "justify-center px-0" : "px-4 gap-2"}`}>
           {collapsed ? (
             <button
               onClick={() => setCollapsed(false)}
@@ -270,10 +271,10 @@ function AdminSidebar({
             </button>
           ) : (
             <>
-              <IconGraduationCap className="admin-brand-mark shrink-0" />
+              <IconGraduationCap className="w-6 h-6 text-white shrink-0" />
               <div className="flex-1 overflow-hidden">
-                <p className="admin-wordmark font-bold tracking-tight leading-none truncate">EduFlex</p>
-                <p className="admin-brand-caption mt-0.5 truncate">Administration Portal</p>
+                <p className="text-white font-bold text-base tracking-tight leading-none truncate">EduFlex</p>
+                <p className="text-blue-200 text-[10px] mt-0.5 truncate">Administration Portal</p>
               </div>
               <button
                 onClick={() => setCollapsed(true)}
@@ -295,7 +296,7 @@ function AdminSidebar({
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-1">
+        <nav className="flex-1 px-2 py-3 overflow-y-auto space-y-0.5">
           {adminNavItems.map((item) => {
             const isActive = active === item.id;
             return (
@@ -309,10 +310,10 @@ function AdminSidebar({
                 title={collapsed ? item.label : undefined}
                 className={`w-full flex items-center rounded-lg transition-all duration-150 text-left cursor-pointer
                   ${collapsed ? "justify-center px-0 py-3" : "gap-3 px-3 py-2.5"}
-                  ${isActive ? "admin-nav-active font-semibold" : "admin-nav-link"}`}
+                  ${isActive ? "bg-white/20 text-white" : "text-blue-100 hover:bg-white/10 hover:text-white"}`}
               >
                 {item.icon}
-                {!collapsed && <span className="text-sm truncate">{item.label}</span>}
+                {!collapsed && <span className="text-sm font-medium truncate">{item.label}</span>}
               </button>
             );
           })}
@@ -333,15 +334,15 @@ function AdminSidebar({
 
         {/* Logout */}
         {!collapsed && (
-          <div className="px-2 py-4 border-t border-white/10">
-            <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium admin-nav-link transition-all duration-150 cursor-pointer">
+          <div className="px-2 pt-4 pb-12 md:pb-8 border-t border-white/10">
+            <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white transition-all duration-150 cursor-pointer">
               <IconLogout />
-              <span>Logout</span>
+              <span className="truncate">Logout</span>
             </button>
           </div>
         )}
         {collapsed && (
-          <div className="px-2 py-4 border-t border-white/10 flex justify-center">
+          <div className="px-2 pt-4 pb-12 md:pb-8 border-t border-white/10 flex justify-center">
             <button onClick={onLogout} className="text-blue-100 hover:text-white hover:bg-white/10 transition-all p-2 rounded-lg cursor-pointer" title="Logout">
               <IconLogout />
             </button>
@@ -4105,14 +4106,17 @@ function AdminSystemSettings({
               </div>
               <button
                 type="button"
+                role="switch"
+                aria-checked={settings[item.key]}
+                aria-label={item.label}
                 onClick={() => updateSetting(item.key, !settings[item.key])}
                 className={`w-11 h-6 rounded-full transition-colors duration-200 relative shrink-0 cursor-pointer ${
                   settings[item.key] ? "bg-blue-600" : "bg-gray-200"
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
-                    settings[item.key] ? "translate-x-5" : "translate-x-0.5"
+                  className={`absolute left-0 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
+                    settings[item.key] ? "translate-x-[22px]" : "translate-x-0.5"
                   }`}
                 />
               </button>
@@ -4157,14 +4161,17 @@ function AdminSystemSettings({
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={settings.twoFactorAuth}
+              aria-label="Two-Factor Authentication (2FA)"
               onClick={() => updateSetting("twoFactorAuth", !settings.twoFactorAuth)}
               className={`w-11 h-6 rounded-full transition-colors duration-200 relative shrink-0 cursor-pointer ${
                 settings.twoFactorAuth ? "bg-blue-600" : "bg-gray-200"
               }`}
             >
               <span
-                className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
-                  settings.twoFactorAuth ? "translate-x-5" : "translate-x-0.5"
+                className={`absolute left-0 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
+                  settings.twoFactorAuth ? "translate-x-[22px]" : "translate-x-0.5"
                 }`}
               />
             </button>
@@ -4176,14 +4183,17 @@ function AdminSystemSettings({
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={settings.loginSecurity}
+              aria-label="Account Lockout Protection"
               onClick={() => updateSetting("loginSecurity", !settings.loginSecurity)}
               className={`w-11 h-6 rounded-full transition-colors duration-200 relative shrink-0 cursor-pointer ${
                 settings.loginSecurity ? "bg-blue-600" : "bg-gray-200"
               }`}
             >
               <span
-                className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
-                  settings.loginSecurity ? "translate-x-5" : "translate-x-0.5"
+                className={`absolute left-0 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${
+                  settings.loginSecurity ? "translate-x-[22px]" : "translate-x-0.5"
                 }`}
               />
             </button>
