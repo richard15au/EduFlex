@@ -591,8 +591,7 @@ export function RegisterPage() {
       router.push("/login");
       return;
     }
-    registerUser({ name, email, password, role: "student" });
-    router.push("/login");
+    setPasswordError(res.error || "Failed to register account. Please try again.");
   };
 
   return (

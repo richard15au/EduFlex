@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getServerSession } from "@/src/actions/auth";
 import {
   AccountStatus,
   AssignmentType,
@@ -9,6 +10,32 @@ import {
   UserRole,
 } from "@prisma/client";
 import { createHmac, scryptSync } from "node:crypto";
+
+async function authorizeSeedRequest(request: Request): Promise<NextResponse | null> {
+  // Never allow destructive database seeding in production
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { success: false, error: "Forbidden: Seed endpoint is disabled in production." },
+      { status: 403 }
+    );
+  }
+
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = request.headers.get("authorization");
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    return null;
+  }
+
+  const session = await getServerSession();
+  if (session?.user?.role === "admin") {
+    return null;
+  }
+
+  return NextResponse.json(
+    { success: false, error: "Forbidden: Admin session or CRON_SECRET required." },
+    { status: 403 }
+  );
+}
 
 function hashPassword(plain: string, email: string): string {
   const salt = createHmac("sha256", "eduflex-dev-seed-salt-v1")
@@ -20,11 +47,15 @@ function hashPassword(plain: string, email: string): string {
   return `scrypt$16384$8$1$${salt}$${derivedKey.toString("hex")}`;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = await authorizeSeedRequest(request);
+  if (denied) return denied;
   return handleSeed();
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = await authorizeSeedRequest(request);
+  if (denied) return denied;
   return handleSeed();
 }
 

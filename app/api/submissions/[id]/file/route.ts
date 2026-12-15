@@ -55,12 +55,18 @@ export async function GET(
     if (submission.storageKey) {
       const storedObj = await getObjectFromPrimaryStorage(submission.storageKey);
       if (storedObj) {
-        const safeFileName = path.basename(submission.fileName).replace(/"/g, "");
+        const safeFileName = path.basename(submission.fileName).replace(/["\r\n]/g, "");
+        const SAFE_INLINE_MIMES = new Set(["application/pdf", "image/png", "image/jpeg"]);
+        const rawMime = (submission.mimeType || "application/octet-stream").split(";")[0].trim().toLowerCase();
+        const safeMime = SAFE_INLINE_MIMES.has(rawMime) ? rawMime : "application/octet-stream";
+        const disposition = forceDownload || !SAFE_INLINE_MIMES.has(rawMime) ? "attachment" : "inline";
         return new NextResponse(new Uint8Array(storedObj.bytes), {
           status: 200,
           headers: {
-            "Content-Type": submission.mimeType || "application/octet-stream",
-            "Content-Disposition": `${forceDownload ? "attachment" : "inline"}; filename="${safeFileName}"`,
+            "Content-Type": safeMime,
+            "Content-Disposition": `${disposition}; filename="${safeFileName}"`,
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
             "X-EduFlex-Storage-Provider": storedObj.provider,
             "Cache-Control": "private, max-age=60",
           },

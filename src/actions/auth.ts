@@ -450,7 +450,7 @@ export async function verifyMfaLoginAction(input: {
 }
 
 /**
- * Server Action: Register new student account and establish session.
+ * Server Action: Register new student account (requires sign-in + mandatory MFA before session is issued).
  */
 export async function registerAction(data: {
   name: string;
@@ -465,8 +465,8 @@ export async function registerAction(data: {
     return { success: false, error: "Please fill in all required fields." };
   }
 
-  if (password.length < 6) {
-    return { success: false, error: "Password must be at least 6 characters long." };
+  if (password.length < 8) {
+    return { success: false, error: "Password must be at least 8 characters long." };
   }
 
   try {
@@ -480,7 +480,7 @@ export async function registerAction(data: {
 
     const passwordHash = hashPassword(password);
 
-    // Self-registration creates a STUDENT account with ACTIVE status
+    // Self-registration creates a STUDENT account; user must sign in and enroll in TOTP MFA to obtain a session
     const user = await prisma.user.create({
       data: {
         name,
@@ -490,21 +490,6 @@ export async function registerAction(data: {
         status: "ACTIVE",
       },
     });
-
-    const rawToken = randomBytes(32).toString("hex");
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
-
-    await prisma.session.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-      },
-    });
-
-    const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE_NAME, rawToken, cookieOptions);
 
     return {
       success: true,

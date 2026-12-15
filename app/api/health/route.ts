@@ -44,9 +44,7 @@ export async function GET() {
     },
     storage: {
       primaryProvider: storage.primaryProvider,
-      primaryBucket: storage.primaryBucket,
       backupProvider: storage.r2BackupProvider,
-      backupBucket: storage.r2Bucket,
       r2Configured: storage.r2Configured,
     },
     observability,
