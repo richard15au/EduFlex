@@ -17,6 +17,7 @@ export interface AdminUserDTO {
   program: string | null;
   department: string | null;
   phone: string | null;
+  avatarUrl?: string | null;
   joinedAt: string;
   isLocked?: boolean;
   lockedUntil?: string | null;
@@ -45,6 +46,7 @@ export interface CreateAdminUserInput {
   program?: string;
   department?: string;
   phone?: string;
+  avatarUrl?: string | null;
 }
 
 export interface UpdateAdminUserInput {
@@ -56,6 +58,7 @@ export interface UpdateAdminUserInput {
   program?: string;
   department?: string;
   phone?: string;
+  avatarUrl?: string | null;
 }
 
 function toPrismaRole(role: "Student" | "Instructor" | "Admin"): UserRole {
@@ -120,6 +123,7 @@ export async function getAdminUsersAndApprovalsAction(): Promise<{
           program: true,
           department: true,
           phone: true,
+          avatarUrl: true,
           joinedAt: true,
           lockedUntil: true,
         },
@@ -154,6 +158,7 @@ export async function getAdminUsersAndApprovalsAction(): Promise<{
           program: u.program,
           department: u.department,
           phone: u.phone,
+          avatarUrl: u.avatarUrl,
           joinedAt: u.joinedAt.toISOString(),
           isLocked,
           lockedUntil: isLocked && u.lockedUntil ? u.lockedUntil.toISOString() : null,
@@ -224,6 +229,7 @@ export async function createAdminUserAction(input: CreateAdminUserInput): Promis
         program: input.program ?? (prismaRole === "STUDENT" ? "BS Information Technology" : null),
         department: input.department ?? (prismaRole !== "STUDENT" ? "School of ICT" : null),
         phone: input.phone ?? null,
+        avatarUrl: input.avatarUrl ?? null,
         emailVerified: true,
       },
       select: {
@@ -236,6 +242,7 @@ export async function createAdminUserAction(input: CreateAdminUserInput): Promis
         program: true,
         department: true,
         phone: true,
+        avatarUrl: true,
         joinedAt: true,
       },
     });
@@ -252,6 +259,7 @@ export async function createAdminUserAction(input: CreateAdminUserInput): Promis
         program: created.program,
         department: created.department,
         phone: created.phone,
+        avatarUrl: created.avatarUrl,
         joinedAt: created.joinedAt.toISOString(),
       },
     };
@@ -289,6 +297,7 @@ export async function updateAdminUserAction(input: UpdateAdminUserInput): Promis
         ...(input.program !== undefined ? { program: input.program } : {}),
         ...(input.department !== undefined ? { department: input.department } : {}),
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
+        ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
       },
       select: {
         id: true,
@@ -300,6 +309,7 @@ export async function updateAdminUserAction(input: UpdateAdminUserInput): Promis
         program: true,
         department: true,
         phone: true,
+        avatarUrl: true,
         joinedAt: true,
       },
     });
@@ -316,6 +326,7 @@ export async function updateAdminUserAction(input: UpdateAdminUserInput): Promis
         program: updated.program,
         department: updated.department,
         phone: updated.phone,
+        avatarUrl: updated.avatarUrl,
         joinedAt: updated.joinedAt.toISOString(),
       },
     };

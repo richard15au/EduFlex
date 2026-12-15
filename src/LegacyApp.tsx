@@ -10,6 +10,7 @@ import LearningMaterialsPage from "./LearningMaterialsPage";
 import StudentAssessmentsWorkspace from "./StudentAssessmentsWorkspace";
 import StudentSubjectCard from "./StudentSubjectCard";
 import { getSessionUser, clearSession, getInitials } from "./auth";
+import { getServerSession } from "./actions/auth";
 import {
   getSharedCourses,
   getSharedSubmissions,
@@ -404,6 +405,7 @@ function Header({
   userName,
   userRole,
   userInitials,
+  userAvatarUrl,
   studentNumber,
   theme,
   onToggleTheme,
@@ -422,6 +424,7 @@ function Header({
   userName: string;
   userRole: string;
   userInitials: string;
+  userAvatarUrl?: string | null;
   studentNumber?: string;
   theme?: "Light" | "Dark";
   onToggleTheme?: () => void;
@@ -638,8 +641,12 @@ function Header({
             <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 leading-tight whitespace-nowrap">{userName}</p>
             <p className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap" title={`Student Number: ${studentNumber || "2003988"}`}>{studentNumber || "2003988"}</p>
           </div>
-          <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
-            {userInitials}
+          <div className="w-9 h-9 rounded-full overflow-hidden bg-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+            {userAvatarUrl ? (
+              <img src={userAvatarUrl} alt={userName} className="w-full h-full object-cover" />
+            ) : (
+              userInitials
+            )}
           </div>
         </button>
       </div>
@@ -9723,7 +9730,15 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
     return () => { isMounted = false; };
   }, [shouldLoadQuizzes]);
 
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
+
   useEffect(() => {
+    let mounted = true;
+    getServerSession().then((sess) => {
+      if (mounted && sess?.user?.avatarUrl) {
+        setUserAvatarUrl(sess.user.avatarUrl);
+      }
+    }).catch(() => {});
     const sessionUser = getSessionUser();
     if (sessionUser?.name) {
       setUserName(sessionUser.name);
@@ -9890,6 +9905,7 @@ export function StudentDashboard({ onLogout = () => {} }: { onLogout?: () => voi
         userName={userName}
         userRole={userRole}
         userInitials={userInitials}
+        userAvatarUrl={userAvatarUrl}
         studentNumber={studentNumber}
         theme={theme}
         onToggleTheme={() => handleThemeChange(theme === "Light" ? "Dark" : "Light")}
