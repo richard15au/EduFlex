@@ -126,6 +126,7 @@ export type Status = "Active" | "Inactive" | "Pending";
 
 export interface User {
   id: string;
+  externalId?: string;
   name: string;
   email: string;
   role: Role;
@@ -487,11 +488,11 @@ function UserFormModal({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Full Name *</label>
-                <input className={inputCls} value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Maria Santos" />
+                <input className={inputCls} value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Alex Taylor" />
               </div>
               <div>
                 <label className={labelCls}>Email Address *</label>
-                <input className={inputCls} type="email" value={form.email ?? ""} onChange={(e) => set("email", e.target.value)} placeholder="user@eduflex.edu.ph" />
+                <input className={inputCls} type="email" value={form.email ?? ""} onChange={(e) => set("email", e.target.value)} placeholder="user@eduflex.richv.win" />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -501,6 +502,7 @@ function UserFormModal({
                   <select className={`${inputCls} appearance-none pr-8`} value={form.role ?? "Student"} onChange={(e) => set("role", e.target.value)}>
                     <option>Student</option>
                     <option>Instructor</option>
+                    <option>Admin</option>
                   </select>
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"><IconChevronDown /></span>
                 </div>
@@ -520,14 +522,20 @@ function UserFormModal({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Phone</label>
-                <input className={inputCls} value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} placeholder="+63 9XX XXX XXXX" />
+                <input className={inputCls} value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} placeholder="+61 4XX XXX XXX" />
               </div>
               <div>
-                <label className={labelCls}>{form.role === "Instructor" ? "Department" : "Program"}</label>
+                <label className={labelCls}>{form.role === "Student" ? "Program" : "Department"}</label>
                 <input className={inputCls}
-                  value={form.role === "Instructor" ? (form.department ?? "") : (form.program ?? "")}
-                  onChange={(e) => form.role === "Instructor" ? set("department", e.target.value) : set("program", e.target.value)}
-                  placeholder={form.role === "Instructor" ? "e.g. School of IT" : "e.g. BS Information Technology"}
+                  value={form.role === "Student" ? (form.program ?? "") : (form.department ?? "")}
+                  onChange={(e) => form.role === "Student" ? set("program", e.target.value) : set("department", e.target.value)}
+                  placeholder={
+                    form.role === "Admin"
+                      ? "e.g. University Administration"
+                      : form.role === "Instructor"
+                        ? "e.g. School of ICT"
+                        : "e.g. Bachelor of Information Technology"
+                  }
                 />
               </div>
             </div>
@@ -821,6 +829,7 @@ export default function AdminUserManagement({
       if (res.users && res.users.length > 0) {
         const mappedUsers: User[] = res.users.map((u) => ({
           id: u.id,
+          externalId: u.externalId ?? undefined,
           name: u.name,
           email: u.email,
           role: u.role,
@@ -1197,7 +1206,9 @@ export default function AdminUserManagement({
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-gray-800 truncate">{u.name}</p>
-                    <p className="text-[10px] text-gray-400 font-mono">{u.id}</p>
+                    <p className="text-[10px] text-gray-400 font-mono">
+                      {(u.externalId || u.id).replace(/^STU-/i, "")}
+                    </p>
                   </div>
                 </div>
 
