@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { getServerSession } from "./auth";
 import { getNeonServerTime } from "./student";
+import { emitTelemetryLog } from "@/src/lib/telemetry";
 import { Prisma, type AccountStatus, type ApprovalStatus, type UserRole } from "@prisma/client";
 
 export interface AdminUserDTO {
@@ -17,6 +18,8 @@ export interface AdminUserDTO {
   department: string | null;
   phone: string | null;
   joinedAt: string;
+  isLocked?: boolean;
+  lockedUntil?: string | null;
 }
 
 export interface AdminPendingApprovalDTO {
@@ -118,6 +121,7 @@ export async function getAdminUsersAndApprovalsAction(): Promise<{
           department: true,
           phone: true,
           joinedAt: true,
+          lockedUntil: true,
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -135,20 +139,26 @@ export async function getAdminUsersAndApprovalsAction(): Promise<{
       }),
     ]);
 
+    const now = new Date();
     return {
       success: true,
-      users: users.map((u) => ({
-        id: u.id,
-        externalId: u.externalId,
-        name: u.name,
-        email: u.email,
-        role: fromPrismaRole(u.role),
-        status: fromPrismaStatus(u.status),
-        program: u.program,
-        department: u.department,
-        phone: u.phone,
-        joinedAt: u.joinedAt.toISOString(),
-      })),
+      users: users.map((u) => {
+        const isLocked = Boolean(u.lockedUntil && u.lockedUntil > now);
+        return {
+          id: u.id,
+          externalId: u.externalId,
+          name: u.name,
+          email: u.email,
+          role: fromPrismaRole(u.role),
+          status: fromPrismaStatus(u.status),
+          program: u.program,
+          department: u.department,
+          phone: u.phone,
+          joinedAt: u.joinedAt.toISOString(),
+          isLocked,
+          lockedUntil: isLocked && u.lockedUntil ? u.lockedUntil.toISOString() : null,
+        };
+      }),
       pendingApprovals: approvals.map((a) => ({
         id: a.id,
         referenceCode: a.referenceCode,
@@ -367,6 +377,40 @@ export async function resetAdminUserMfaAction(userId: string): Promise<{
   } catch (err) {
     console.error("[resetAdminUserMfaAction] Error:", err);
     return { success: false, error: "Failed to reset user MFA." };
+  }
+}
+
+/**
+ * Unlock a user account that was temporarily locked due to failed login/MFA attempts.
+ */
+export async function unlockAdminUserAction(userId: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+      select: { id: true, role: true },
+    });
+
+    void emitTelemetryLog("info", "auth.lockout.unlocked", {
+      targetRole: updated.role.toLowerCase(),
+      unlockedByRole: auth.user.role,
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error("[unlockAdminUserAction] Error:", err);
+    return { success: false, error: "Failed to unlock user account." };
   }
 }
 

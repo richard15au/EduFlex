@@ -5,6 +5,7 @@ import {
   updateAdminUserAction,
   deleteAdminUserAction,
   resetAdminUserMfaAction,
+  unlockAdminUserAction,
   reviewApprovalRequestAction,
   approveAllPendingAction,
 } from "./actions/admin";
@@ -136,6 +137,8 @@ export interface User {
   department?: string;
   phone?: string;
   courses?: string[];
+  isLocked?: boolean;
+  lockedUntil?: string | null;
 }
 
 export interface PendingItem {
@@ -550,9 +553,17 @@ function UserFormModal({
 }
 
 // ── Confirm Dialog ────────────────────────────────────────────────────────────
-type ConfirmVariant = "delete" | "deactivate" | "activate" | "approve" | "reject" | "resetMfa";
+type ConfirmVariant = "delete" | "deactivate" | "activate" | "approve" | "reject" | "resetMfa" | "unlock";
 
 const CONFIRM_CFG: Record<ConfirmVariant, { title: string; desc: (name: string) => string; action: string; cls: string; iconBg: string; iconColor: string }> = {
+  unlock: {
+    title: "Unlock User Account",
+    desc: (n) => `Clear the temporary brute-force lockout for ${n}? They will be able to sign in immediately.`,
+    action: "Unlock Account",
+    cls: "bg-emerald-600 hover:bg-emerald-700 text-white",
+    iconBg: "bg-emerald-100",
+    iconColor: "text-emerald-700",
+  },
   resetMfa: {
     title: "Reset User MFA",
     desc: (n) => `Reset Google Authenticator MFA for ${n}? They will be prompted to scan a new QR code on their next sign-in.`,
@@ -642,6 +653,7 @@ function RowActions({
   onView,
   onEdit,
   onToggleStatus,
+  onUnlock,
   onResetMfa,
   onDelete,
 }: {
@@ -649,6 +661,7 @@ function RowActions({
   onView: () => void;
   onEdit: () => void;
   onToggleStatus: () => void;
+  onUnlock: () => void;
   onResetMfa: () => void;
   onDelete: () => void;
 }) {
@@ -680,6 +693,12 @@ function RowActions({
               <IconPower className={`w-4 h-4 ${user.status === "Active" ? "text-orange-400" : "text-green-500"}`} />
               {user.status === "Active" ? "Deactivate" : "Activate"}
             </button>
+            {user.isLocked && (
+              <button onClick={() => { setOpen(false); onUnlock(); }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-emerald-700 hover:bg-emerald-50 transition-colors font-medium">
+                <IconCheck className="w-4 h-4 text-emerald-600" /> Unlock Account
+              </button>
+            )}
             <button onClick={() => { setOpen(false); onResetMfa(); }}
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-blue-700 hover:bg-blue-50 transition-colors">
               <IconShield className="w-4 h-4 text-blue-500" /> Reset MFA
@@ -799,7 +818,7 @@ export default function AdminUserManagement({
     let mounted = true;
     getAdminUsersAndApprovalsAction().then((res) => {
       if (!mounted || !res.success) return;
-      if (res.users && res.users.length > 0 && !controlledUsers) {
+      if (res.users && res.users.length > 0) {
         const mappedUsers: User[] = res.users.map((u) => ({
           id: u.id,
           name: u.name,
@@ -811,10 +830,10 @@ export default function AdminUserManagement({
           department: u.department ?? undefined,
           program: u.program ?? undefined,
           courses: [],
+          isLocked: u.isLocked,
+          lockedUntil: u.lockedUntil,
         }));
-        const dbEmails = new Set(mappedUsers.map((u) => u.email.toLowerCase()));
-        const fallbackUsers = INITIAL_USERS.filter((u) => !dbEmails.has(u.email.toLowerCase()));
-        setInternalUsers([...mappedUsers, ...fallbackUsers]);
+        setUsers(mappedUsers);
       }
       if (res.pendingApprovals && res.pendingApprovals.length > 0 && !controlledPending) {
         const mappedPending: PendingItem[] = res.pendingApprovals.map((p) => ({
@@ -834,7 +853,9 @@ export default function AdminUserManagement({
     return () => {
       mounted = false;
     };
-  }, [controlledUsers, controlledPending]);
+    // Fetch live Neon users & lockout states once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Toast notification
   const [toast, setToast] = useState<{ msg: string; key: number } | null>(null);
@@ -948,6 +969,15 @@ export default function AdminUserManagement({
         setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "Active" } : u));
         showToast(`${name}'s account activated.`);
         updateAdminUserAction({ id: userId, status: "Active" }).catch(() => {});
+      } else if (variant === "unlock") {
+        unlockAdminUserAction(userId).then((res) => {
+          if (res.success) {
+            setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, isLocked: false, lockedUntil: null } : u));
+            showToast(`${name}'s account has been unlocked.`);
+          } else {
+            showToast(res.error || "Failed to unlock account.");
+          }
+        }).catch(() => showToast("Failed to unlock account."));
       } else if (variant === "resetMfa") {
         resetAdminUserMfaAction(userId).then((res) => {
           showToast(res.success ? `MFA reset for ${name}. They can scan a new QR code on next login.` : (res.error || "Failed to reset MFA."));
@@ -1178,7 +1208,19 @@ export default function AdminUserManagement({
                 <p className="text-xs text-gray-500 truncate">{u.email}</p>
 
                 {/* Status */}
-                <div><StatusBadge status={u.status} /></div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge status={u.status} />
+                  {u.isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setModal({ type: "confirm", variant: "unlock", userId: u.id, name: u.name })}
+                      title="Account locked after failed attempts — click to unlock"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700 hover:bg-red-200 transition-colors cursor-pointer"
+                    >
+                      Locked · Unlock
+                    </button>
+                  )}
+                </div>
 
                 {/* Last Active */}
                 <p className="text-xs text-gray-400 truncate">{u.lastActive}</p>
@@ -1211,6 +1253,7 @@ export default function AdminUserManagement({
                         name: u.name,
                       })
                     }
+                    onUnlock={() => setModal({ type: "confirm", variant: "unlock", userId: u.id, name: u.name })}
                     onResetMfa={() => setModal({ type: "confirm", variant: "resetMfa", userId: u.id, name: u.name })}
                     onDelete={() => setModal({ type: "confirm", variant: "delete", userId: u.id, name: u.name })}
                   />
