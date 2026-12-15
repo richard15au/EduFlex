@@ -209,7 +209,9 @@ export async function createAdminUserAction(input: CreateAdminUserInput): Promis
     const prismaStatus = toPrismaStatus(input.status);
     const generatedExternalId =
       input.externalId?.trim() ||
-      `${prismaRole === "ADMIN" ? "ADM" : prismaRole === "INSTRUCTOR" ? "INS" : "STU"}-${Date.now().toString().slice(-6)}`;
+      (prismaRole === "STUDENT"
+        ? `200${Date.now().toString().slice(-5)}`
+        : `${prismaRole === "ADMIN" ? "ADM" : "INS"}-${Date.now().toString().slice(-6)}`);
 
     const created = await prisma.user.create({
       data: {

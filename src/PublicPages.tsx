@@ -63,115 +63,173 @@ function Brand({ light = false }: { light?: boolean }) {
 }
 
 export function HomePage() {
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const roles = [
+    {
+      title: "For Students",
+      desc: "View courses and upcoming deadlines, take timed quizzes with instant feedback, download study guides, and get course-focused help from EduFlex AI.",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3 2 8.5 12 14l10-5.5L12 3Z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 11v5.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V11" />
+        </svg>
+      ),
+    },
+    {
+      title: "For Instructors",
+      desc: "Create quizzes, study guides, and assessments in minutes, share course materials, grade submissions with clear rubrics, and follow class progress.",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h8M8 11h8M8 15h5" />
+        </svg>
+      ),
+    },
+    {
+      title: "For Administrators",
+      desc: "Manage students, faculty, courses, and academic terms from one calm dashboard with built-in account protection and clear reporting.",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3 4 7v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V7l-8-4Z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="m9.5 12 1.8 1.8 3.5-3.8" />
+        </svg>
+      ),
+    },
+  ];
 
   const faqs = [
     {
-      q: "What are the best course management tools for higher education?",
-      a: "EduFlex provides modern, lightning-fast, lightweight course management with automated grading, rubric assessments, and role-based access for students, instructors, and university administrators."
+      q: "What makes EduFlex a lightweight course management tool?",
+      a: "EduFlex focuses on the essentials students, instructors, and administrators use every day — courses, materials, quizzes, grading, and AI study support — in a fast, uncluttered interface without the bloat of legacy LMS platforms.",
     },
     {
-      q: "How does EduFlex compare to traditional LMS platforms like Canvas or Moodle?",
-      a: "Unlike legacy platforms with heavy bloat, EduFlex is lightning-fast and lightweight, delivering sub-second page loads, automated quiz scoring, and cryptographic homework submission receipts (#EDF-2026)."
+      q: "How does EduFlex AI help students and instructors?",
+      a: "Students can ask questions about their enrolled course materials and deadlines, while instructors can quickly draft quizzes, study guides, and assessments from their uploaded content.",
     },
     {
-      q: "Can university administrators manage course enrollments and user permissions?",
-      a: "Yes. EduFlex provides institutional role-based access control (RBAC) with strict email conventions, automated registration approval queues, course catalog administration, and real-time academic grade tracking."
-    }
+      q: "How are university accounts kept safe?",
+      a: "Every account is protected with two-step authenticator sign-in, automatic lockouts after repeated failed login attempts, and dedicated access controls for each role.",
+    },
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8f9fe] text-[#193e9f]">
-      <header className="mx-auto flex h-20 max-w-[1080px] items-center justify-between px-7">
-        <Brand />
-        <nav className="hidden items-center gap-10 text-sm font-medium text-slate-500 md:flex">
-          <a href="#features" className="hover:text-[#173b9f] transition-colors">Features</a>
-          <a href="#faq" className="hover:text-[#173b9f] transition-colors">FAQ</a>
-          <a href="#about" className="hover:text-[#173b9f] transition-colors">About EduFlex</a>
-        </nav>
-        <div className="flex items-center gap-4 text-sm font-semibold">
-          <Link href="/login" className="rounded-xl bg-[#203f9f] px-5 py-2.5 text-white shadow-md shadow-blue-900/20 hover:bg-[#102d80] transition-colors">Log in to Portal</Link>
+    <div className="min-h-screen bg-white text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <Brand />
+          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
+            <a href="#features" className="transition-colors hover:text-[#173b9f]">Features</a>
+            <a href="#faq" className="transition-colors hover:text-[#173b9f]">FAQ</a>
+          </nav>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className="rounded-lg bg-[#173b9f] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#102b78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173b9f] focus-visible:ring-offset-2"
+            >
+              Sign in
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-[1080px] flex-col items-center px-7 pt-20 pb-32 text-center">
-
-        <p className="flex items-center gap-2 text-[11px] font-bold tracking-[.16em] text-[#5771bd] uppercase">
-          <span className="h-px w-6 bg-[#5771bd]" />
-          MODERN HIGHER EDUCATION LMS
-          <span className="h-px w-6 bg-[#5771bd]" />
-        </p>
-
-        <h1 className="mt-6 text-[clamp(2.5rem,5vw,3.8rem)] font-bold leading-[1.08] tracking-[-.04em] text-[#102b78] max-w-[840px]">
-          The best course management tools, <br className="hidden sm:inline" />
-          <span className="text-[#3675ea]">built for modern universities.</span>
-        </h1>
-
-        <p className="mt-6 max-w-[580px] text-base leading-7 text-slate-600">
-          A lightning-fast, lightweight learning management platform for students, instructors, and administrators. Zero-latency course authoring, automated grading, and cryptographic submission integrity.
-        </p>
-
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Link href="/login" className="rounded-xl bg-[#203f9f] px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-900/20 hover:bg-[#102d80] transition-all">Access University Portal &rarr;</Link>
-        </div>
-
-        {/* Feature Grid */}
-        <section id="features" className="mt-24 grid grid-cols-1 md:grid-cols-3 gap-6 text-left w-full">
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#173b9f] flex items-center justify-center font-bold mb-4">🎓</div>
-            <h2 className="text-lg font-bold text-[#102b78]">For Students</h2>
-            <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-              Personalized dashboard, question palette navigation on timed quizzes, and instant receipt verification (#EDF-2026) on all assessments.
+      <main>
+        {/* Hero */}
+        <section className="border-b border-slate-100 bg-slate-50/60">
+          <div className="mx-auto max-w-4xl px-6 py-20 text-center sm:py-28">
+            <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold tracking-wide text-[#173b9f]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#173b9f]" />
+              Lightweight Course Management
             </p>
-          </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#173b9f] flex items-center justify-center font-bold mb-4">📚</div>
-            <h2 className="text-lg font-bold text-[#102b78]">For Instructors</h2>
-            <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-              Interactive rubric grading, weekly module syllabus authoring, learning material PDF uploads, and real-time student submission tracking.
-            </p>
-          </div>
+            <h1 className="mt-6 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]">
+              Lightweight course management,{" "}
+              <span className="text-[#173b9f]">built for universities everywhere.</span>
+            </h1>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#173b9f] flex items-center justify-center font-bold mb-4">🏛️</div>
-            <h2 className="text-lg font-bold text-[#102b78]">For Administrators</h2>
-            <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-              Role-based user management with institutional email enforcement, registration approval queues, course catalog controls, and audit logs.
+            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-600">
+              A fast, simple learning platform for students, instructors, and administrators — with AI study support, interactive quizzes, and zero legacy clutter.
             </p>
+
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#173b9f] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#102b78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173b9f] focus-visible:ring-offset-2"
+              >
+                Access Portal
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+              <a
+                href="#features"
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+              >
+                Explore features
+              </a>
+            </div>
           </div>
         </section>
 
-        {/* FAQ Section */}
-        <section id="faq" className="mt-24 max-w-[720px] w-full text-left">
-          <h2 className="text-2xl font-bold text-[#102b78] text-center mb-8">Frequently Asked Questions</h2>
-          <div className="space-y-3">
-            {faqs.map((faq, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={idx} className="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-sm">
-                  <button
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 text-left font-semibold text-sm text-[#102b78] flex items-center justify-between hover:bg-slate-50 transition"
-                  >
-                    <span>{faq.q}</span>
-                    <span className="text-slate-400 font-bold ml-2">{isOpen ? "−" : "+"}</span>
-                  </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 text-xs leading-relaxed text-slate-500 border-t border-slate-50 pt-3">
-                      {faq.a}
-                    </div>
-                  )}
+        {/* Role-based Features */}
+        <section id="features" className="mx-auto max-w-6xl px-6 py-20">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#173b9f]">Built for every role</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Simple tools that work across your campus.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {roles.map((role) => (
+              <div
+                key={role.title}
+                className="rounded-xl border border-slate-200 bg-white p-6 transition-colors hover:border-slate-300"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[#173b9f]">
+                  {role.icon}
                 </div>
-              );
-            })}
+                <h3 className="mt-4 text-base font-bold text-slate-900">{role.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{role.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" className="border-t border-slate-100 bg-slate-50/40">
+          <div className="mx-auto max-w-3xl px-6 py-20">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900">Frequently asked questions</h2>
+            <div className="mt-6 divide-y divide-slate-200 border-y border-slate-200">
+              {faqs.map((faq, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={faq.q}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm font-semibold text-slate-900 transition-colors hover:text-[#173b9f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173b9f]"
+                    >
+                      <span>{faq.q}</span>
+                      <span className="shrink-0 text-slate-400" aria-hidden="true">
+                        {isOpen ? "−" : "+"}
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <p className="pb-4 text-sm leading-relaxed text-slate-600">{faq.a}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </section>
       </main>
 
-      <footer id="about" className="border-t border-slate-200/80 bg-white py-10 text-center text-xs text-slate-500">
-        <p className="font-semibold text-slate-700">EduFlex Learning Management System</p>
-        <p className="mt-1">Engineered for high-performance higher education course administration.</p>
+      <footer className="border-t border-slate-200 bg-white py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 text-xs text-slate-500 sm:flex-row">
+          <p className="font-semibold text-slate-700">EduFlex Learning Management System</p>
+          <p>Modern course management for higher education worldwide.</p>
+        </div>
       </footer>
     </div>
   );
@@ -667,14 +725,69 @@ function AuthLayout({ eyebrow, title, note, link, to, children }: { eyebrow: str
   return (
     <main className="min-h-screen bg-[#f7f9ff] lg:grid lg:grid-cols-[.95fr_1.05fr]">
       <section className="relative hidden overflow-hidden bg-[#173b9f] p-12 text-white lg:flex lg:flex-col">
-        <Brand light />
-        <div className="my-auto">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">EduFlex learning portal</p>
-          <h1 className="mt-5 max-w-md text-5xl font-semibold leading-[1.05] tracking-[-.05em]">The whole learning day, in one place.</h1>
-          <p className="mt-6 max-w-sm leading-7 text-blue-100">Plan, teach, connect, and celebrate every step of progress.</p>
+        <div className="relative z-10">
+          <Brand light />
         </div>
-        <p className="text-sm text-blue-200">Simple and smart system</p>
-        <span className="absolute -bottom-40 -right-32 h-96 w-96 rounded-full border-[50px] border-blue-400/30" />
+        <div className="relative z-10 my-auto">
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">Lightweight course management</p>
+          <h1 className="mt-5 max-w-md text-5xl font-semibold leading-[1.06] tracking-[-.04em]">Learning made simple, in one place.</h1>
+          <p className="mt-6 max-w-sm leading-7 text-blue-100">Courses, materials, quizzes, and AI study support — fast, clear, and built for everyday university life.</p>
+        </div>
+        <p className="relative z-10 text-sm text-blue-200">Lightweight &middot; Secure &middot; Built for universities</p>
+
+        {/* Subtle rotating orbital spiral accent */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-44 -right-36 h-[440px] w-[440px]"
+        >
+          <svg
+            viewBox="0 0 400 400"
+            fill="none"
+            className="h-full w-full animate-[spin_42s_linear_infinite] motion-reduce:animate-none"
+          >
+            <circle
+              cx="200"
+              cy="200"
+              r="176"
+              stroke="rgba(147, 197, 253, 0.22)"
+              strokeWidth="26"
+              strokeDasharray="680 180"
+              strokeLinecap="round"
+            />
+            <circle
+              cx="200"
+              cy="200"
+              r="130"
+              stroke="rgba(191, 219, 254, 0.28)"
+              strokeWidth="2"
+              strokeDasharray="10 14"
+            />
+            <circle cx="200" cy="24" r="6" fill="rgba(219, 234, 254, 0.65)" />
+          </svg>
+          <svg
+            viewBox="0 0 400 400"
+            fill="none"
+            className="absolute inset-0 h-full w-full animate-[spin_28s_linear_infinite_reverse] motion-reduce:animate-none"
+          >
+            <circle
+              cx="200"
+              cy="200"
+              r="98"
+              stroke="rgba(147, 197, 253, 0.28)"
+              strokeWidth="16"
+              strokeDasharray="340 160"
+              strokeLinecap="round"
+            />
+            <circle
+              cx="200"
+              cy="200"
+              r="58"
+              stroke="rgba(219, 234, 254, 0.22)"
+              strokeWidth="1.5"
+              strokeDasharray="6 10"
+            />
+          </svg>
+        </div>
       </section>
       <section className="flex min-h-screen items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md">
