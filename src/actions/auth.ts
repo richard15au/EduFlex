@@ -48,6 +48,46 @@ export interface AuthResponse {
 const SESSION_COOKIE_NAME = "eduflex_session_token";
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MFA_CHALLENGE_DURATION_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+
+async function isAccountLockoutEnabled(): Promise<boolean> {
+  try {
+    const settings = await prisma.systemSetting.findUnique({
+      where: { id: "default" },
+      select: { loginSecurity: true },
+    });
+    return settings ? settings.loginSecurity : true;
+  } catch {
+    return true;
+  }
+}
+
+function getRemainingLockoutMessage(lockedUntil: Date | null): string | null {
+  if (!lockedUntil || lockedUntil <= new Date()) return null;
+  const mins = Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 60_000));
+  return `Account temporarily locked due to too many failed attempts. Please try again in ${mins} minute${mins === 1 ? "" : "s"}.`;
+}
+
+async function recordFailedAttempt(user: User, lockoutEnabled: boolean): Promise<string | null> {
+  if (!lockoutEnabled) return null;
+  const nextAttempts = (user.failedLoginAttempts ?? 0) + 1;
+  const shouldLock = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
+  const lockedUntil = shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MS) : null;
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      failedLoginAttempts: shouldLock ? 0 : nextAttempts,
+      lockedUntil,
+    },
+  });
+
+  if (shouldLock) {
+    return "Account temporarily locked for 15 minutes after 5 failed attempts.";
+  }
+  return null;
+}
 
 const cookieOptions = {
   httpOnly: true,
@@ -89,7 +129,11 @@ async function establishSessionForUser(user: User): Promise<AuthResponse> {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { lastActiveAt: new Date() },
+    data: {
+      lastActiveAt: new Date(),
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+    },
   });
 
   const cookieStore = await cookies();
@@ -175,13 +219,22 @@ export async function loginAction(
       };
     }
 
+    const lockoutEnabled = await isAccountLockoutEnabled();
+    if (lockoutEnabled) {
+      const lockMsg = getRemainingLockoutMessage(user.lockedUntil);
+      if (lockMsg) {
+        return { success: false, error: lockMsg };
+      }
+    }
+
     if (!user.passwordHash) {
       return { success: false, error: "Invalid email or password." };
     }
 
     const isMatch = verifyPassword(password, user.passwordHash);
     if (!isMatch) {
-      return { success: false, error: "Invalid email or password." };
+      const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+      return { success: false, error: lockedMsg || "Invalid email or password." };
     }
 
     // Mandatory MFA: issue a short-lived challenge instead of an active session cookie
@@ -327,6 +380,14 @@ export async function verifyMfaLoginAction(input: {
     }
 
     const user = challenge.user;
+    const lockoutEnabled = await isAccountLockoutEnabled();
+    if (lockoutEnabled) {
+      const lockMsg = getRemainingLockoutMessage(user.lockedUntil);
+      if (lockMsg) {
+        return { success: false, error: lockMsg };
+      }
+    }
+
     if (!user.totpEnabled || !user.totpSecretEnc) {
       return { success: false, error: "MFA is not configured for this account. Please sign in again." };
     }
@@ -334,7 +395,8 @@ export async function verifyMfaLoginAction(input: {
     if (input.useBackupCode) {
       const { matched, remainingHashes } = consumeBackupCode(user.mfaBackupCodesJson, code);
       if (!matched) {
-        return { success: false, error: "Invalid or already used backup recovery code." };
+        const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+        return { success: false, error: lockedMsg || "Invalid or already used backup recovery code." };
       }
       await prisma.user.update({
         where: { id: user.id },
@@ -343,7 +405,8 @@ export async function verifyMfaLoginAction(input: {
     } else {
       const secret = decryptTotpSecret(user.totpSecretEnc);
       if (!verifyTotpCode(secret, code)) {
-        return { success: false, error: "Invalid 6-digit authenticator code. Please try again." };
+        const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+        return { success: false, error: lockedMsg || "Invalid 6-digit authenticator code. Please try again." };
       }
     }
 

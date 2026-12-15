@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import AdminUserManagement, { User as AdminUserManagementUser } from "./AdminUserManagement";
+import AdminAiGovernanceCard from "./components/AdminAiGovernanceCard";
 import { getSessionUser, getInitials } from "./auth";
 import {
   getStaffAnnouncementsAction,
@@ -4220,6 +4221,9 @@ function AdminSystemSettings({
           </button>
         </div>
       </form>
+
+      {/* EduFlex AI & Knowledge Base Monitor */}
+      <AdminAiGovernanceCard onToast={onShowToast} />
 
       {/* Cloudflare R2 Object Storage & Nightly Backup Monitor (WBS 4.4) */}
       <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm p-6 max-w-4xl">

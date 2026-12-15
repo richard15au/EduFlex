@@ -105,7 +105,7 @@ export async function generateTotpQrDataUrl(otpAuthUri: string): Promise<string>
   });
 }
 
-function getEncryptionKey(): Buffer {
+function getPrimaryEncryptionKey(): Buffer {
   const seed =
     process.env.MFA_ENCRYPTION_KEY ||
     process.env.BETTER_AUTH_SECRET ||
@@ -114,8 +114,17 @@ function getEncryptionKey(): Buffer {
   return createHash("sha256").update(seed).digest();
 }
 
+function getLegacyEncryptionKey(): Buffer | null {
+  if (!process.env.MFA_ENCRYPTION_KEY) return null;
+  const legacySeed =
+    process.env.BETTER_AUTH_SECRET ||
+    process.env.DATABASE_URL ||
+    "eduflex-dev-mfa-fallback-key";
+  return createHash("sha256").update(legacySeed).digest();
+}
+
 export function encryptTotpSecret(secretBase32: string): string {
-  const key = getEncryptionKey();
+  const key = getPrimaryEncryptionKey();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(secretBase32, "utf8"), cipher.final()]);
@@ -123,13 +132,12 @@ export function encryptTotpSecret(secretBase32: string): string {
   return `${iv.toString("base64")}.${tag.toString("base64")}.${encrypted.toString("base64")}`;
 }
 
-export function decryptTotpSecret(payload: string): string {
+function decryptWithKey(payload: string, key: Buffer): string {
   const parts = payload.split(".");
   if (parts.length !== 3) {
     throw new Error("Invalid encrypted TOTP secret payload.");
   }
   const [ivB64, tagB64, dataB64] = parts;
-  const key = getEncryptionKey();
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivB64, "base64"));
   decipher.setAuthTag(Buffer.from(tagB64, "base64"));
   const decrypted = Buffer.concat([
@@ -137,6 +145,19 @@ export function decryptTotpSecret(payload: string): string {
     decipher.final(),
   ]);
   return decrypted.toString("utf8");
+}
+
+export function decryptTotpSecret(payload: string): string {
+  try {
+    return decryptWithKey(payload, getPrimaryEncryptionKey());
+  } catch (primaryErr) {
+    // Graceful rotation: if MFA_ENCRYPTION_KEY was added after existing users enrolled, fall back to legacy derived key
+    const legacyKey = getLegacyEncryptionKey();
+    if (legacyKey) {
+      return decryptWithKey(payload, legacyKey);
+    }
+    throw primaryErr;
+  }
 }
 
 export function generateBackupCodes(count = 8): string[] {

@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 type Assignment = { id: string; slug: string | null; title: string; description: string | null };
 type Material = {
   id: string; title: string; description: string | null; format: string; weekLabel: string | null;
-  externalUrl: string | null; fileName: string | null; fileSizeLabel: string | null; tags: string[];
+  externalUrl: string | null; fileName: string | null; fileSizeLabel: string | null; storageKey?: string | null; tags: string[];
 };
 
 export interface CourseResource {
@@ -14,6 +14,7 @@ export interface CourseResource {
   week: string | null;
   assessments: string[];
   href: string | null;
+  downloadHref?: string | null;
   file: string | null;
 }
 
@@ -69,6 +70,7 @@ export function courseResources(course: {
       kind: formatNames[material.format] ?? material.format,
       week, assessments: [...new Set(assessments.map(assignment => assignment.title))],
       href: material.externalUrl && /^https?:\/\//i.test(material.externalUrl) ? material.externalUrl : null,
+      downloadHref: material.storageKey ? `/api/materials/${encodeURIComponent(material.id)}/download` : null,
       file: [material.fileName, material.fileSizeLabel].filter(Boolean).join(" · ") || null,
     });
   }

@@ -723,7 +723,7 @@ export async function getStudentMaterials(courseCode?: string): Promise<
           orderBy: { title: "asc" },
           select: {
             id: true, title: true, description: true, format: true, weekLabel: true,
-            externalUrl: true, fileName: true, fileSizeLabel: true, tags: true,
+            externalUrl: true, fileName: true, fileSizeLabel: true, storageKey: true, tags: true,
           },
         },
       },
