@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/src/actions/auth";
 import { getAiConfig } from "@/src/lib/ai/provider";
 import { reindexAllEduFlexKnowledge } from "@/src/lib/ai/rag";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
@@ -41,7 +42,15 @@ export async function POST() {
       );
     }
 
+    const startedAt = Date.now();
     const summary = await reindexAllEduFlexKnowledge();
+    await emitTelemetrySpan("ai.reindex", Date.now() - startedAt, {
+      courses: summary.courses,
+      materials: summary.materials,
+      assignments: summary.assignments,
+      announcements: summary.announcements,
+      totalChunks: summary.totalChunks,
+    });
     return NextResponse.json({ success: true, ...summary });
   } catch (error) {
     console.error("[api/ai/reindex error]:", error);

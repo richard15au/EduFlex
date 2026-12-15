@@ -5,6 +5,7 @@ import { getServerSession } from "@/src/actions/auth";
 import { isAiConfigured } from "@/src/lib/ai/provider";
 import { upsertKnowledgeSource } from "@/src/lib/ai/rag";
 import { uploadObjectToPrimaryStorage } from "@/src/lib/object-storage";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
@@ -17,6 +18,7 @@ function formatFileSize(bytes: number): string {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const session = await getServerSession();
     if (!session?.user || (session.user.role !== "instructor" && session.user.role !== "admin")) {
@@ -137,6 +139,13 @@ export async function POST(request: Request) {
         console.error("[api/materials auto-embed warning]:", err);
       }
     }
+
+    await emitTelemetrySpan("storage.material_upload", Date.now() - startedAt, {
+      courseCode: course.code,
+      hasFile: Boolean(storageKey),
+      sizeBytes: fileSizeBytes ?? 0,
+      type,
+    });
 
     return NextResponse.json({
       success: true,

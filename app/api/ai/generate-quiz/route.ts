@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/src/actions/auth";
 import { extractJsonObject, getAiChatModel, getAiConfig } from "@/src/lib/ai/provider";
 import { searchKnowledgeBase } from "@/src/lib/ai/rag";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
@@ -47,6 +48,7 @@ async function extractUploadedFileText(file: File): Promise<string> {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const session = await getServerSession();
     if (!session?.user || (session.user.role !== "instructor" && session.user.role !== "admin")) {
@@ -203,6 +205,14 @@ export async function POST(request: Request) {
         },
       })
       .catch(() => {});
+
+    await emitTelemetrySpan("ai.generate_quiz", Date.now() - startedAt, {
+      courseCode: course.code,
+      questionCount: output.questions.length,
+      model: config.chatModel,
+      promptTokens: usage.inputTokens ?? 0,
+      completionTokens: usage.outputTokens ?? 0,
+    });
 
     return NextResponse.json({ success: true, courseCode: course.code, draft: output });
   } catch (error) {

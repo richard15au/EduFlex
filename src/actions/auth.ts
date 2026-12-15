@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { emitTelemetryLog } from "@/src/lib/telemetry";
 import {
   buildOtpAuthUri,
   consumeBackupCode,
@@ -223,6 +224,10 @@ export async function loginAction(
     if (lockoutEnabled) {
       const lockMsg = getRemainingLockoutMessage(user.lockedUntil);
       if (lockMsg) {
+        void emitTelemetryLog("warn", "auth.lockout.blocked", {
+          role: normalizeRole(user.role),
+          stage: "password",
+        });
         return { success: false, error: lockMsg };
       }
     }
@@ -234,6 +239,10 @@ export async function loginAction(
     const isMatch = verifyPassword(password, user.passwordHash);
     if (!isMatch) {
       const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+      void emitTelemetryLog("warn", "auth.login.failed", {
+        role: normalizeRole(user.role),
+        locked: Boolean(lockedMsg),
+      });
       return { success: false, error: lockedMsg || "Invalid email or password." };
     }
 
@@ -341,6 +350,9 @@ export async function completeMfaEnrollmentAction(input: {
     await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
 
     const sessionRes = await establishSessionForUser(updatedUser);
+    void emitTelemetryLog("info", "auth.mfa.enrolled", {
+      role: normalizeRole(updatedUser.role),
+    });
     return {
       ...sessionRes,
       backupCodes,
@@ -384,6 +396,10 @@ export async function verifyMfaLoginAction(input: {
     if (lockoutEnabled) {
       const lockMsg = getRemainingLockoutMessage(user.lockedUntil);
       if (lockMsg) {
+        void emitTelemetryLog("warn", "auth.lockout.blocked", {
+          role: normalizeRole(user.role),
+          stage: "mfa",
+        });
         return { success: false, error: lockMsg };
       }
     }
@@ -392,10 +408,16 @@ export async function verifyMfaLoginAction(input: {
       return { success: false, error: "MFA is not configured for this account. Please sign in again." };
     }
 
+    const method = input.useBackupCode ? "backup_code" : "totp";
     if (input.useBackupCode) {
       const { matched, remainingHashes } = consumeBackupCode(user.mfaBackupCodesJson, code);
       if (!matched) {
         const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+        void emitTelemetryLog("warn", "auth.mfa.failed", {
+          role: normalizeRole(user.role),
+          method,
+          locked: Boolean(lockedMsg),
+        });
         return { success: false, error: lockedMsg || "Invalid or already used backup recovery code." };
       }
       await prisma.user.update({
@@ -406,11 +428,20 @@ export async function verifyMfaLoginAction(input: {
       const secret = decryptTotpSecret(user.totpSecretEnc);
       if (!verifyTotpCode(secret, code)) {
         const lockedMsg = await recordFailedAttempt(user, lockoutEnabled);
+        void emitTelemetryLog("warn", "auth.mfa.failed", {
+          role: normalizeRole(user.role),
+          method,
+          locked: Boolean(lockedMsg),
+        });
         return { success: false, error: lockedMsg || "Invalid 6-digit authenticator code. Please try again." };
       }
     }
 
     await prisma.mfaChallenge.delete({ where: { id: challenge.id } }).catch(() => {});
+    void emitTelemetryLog("info", "auth.mfa.verified", {
+      role: normalizeRole(user.role),
+      method,
+    });
     return establishSessionForUser(user);
   } catch (error) {
     console.error("[verifyMfaLoginAction error]:", error);
