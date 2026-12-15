@@ -336,7 +336,18 @@ function AdminSidebar({
 
         {/* Logout */}
         {!collapsed && (
-          <div className="px-2 pt-4 pb-12 md:pb-8 border-t border-white/10">
+          <div className="px-2 pt-3 pb-12 md:pb-8 border-t border-white/10 space-y-1">
+            <a
+              href="https://docs.google.com/forms/d/e/1FAIpQLScAD_H5w8HIckUuXHU_xlRzTTwuZeoPEhke1VyX4GRh39b21g/viewform"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white transition-all duration-150 cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0">
+                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+              </svg>
+              <span className="truncate">Give Feedback</span>
+            </a>
             <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white transition-all duration-150 cursor-pointer">
               <IconLogout />
               <span className="truncate">Logout</span>
@@ -344,7 +355,19 @@ function AdminSidebar({
           </div>
         )}
         {collapsed && (
-          <div className="px-2 pt-4 pb-12 md:pb-8 border-t border-white/10 flex justify-center">
+          <div className="px-2 pt-3 pb-12 md:pb-8 border-t border-white/10 flex flex-col items-center gap-1">
+            <a
+              href="https://docs.google.com/forms/d/e/1FAIpQLScAD_H5w8HIckUuXHU_xlRzTTwuZeoPEhke1VyX4GRh39b21g/viewform"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-100 hover:text-white hover:bg-white/10 transition-all p-2 rounded-lg cursor-pointer"
+              title="Give Feedback"
+              aria-label="Give Feedback"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0">
+                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+              </svg>
+            </a>
             <button onClick={onLogout} className="text-blue-100 hover:text-white hover:bg-white/10 transition-all p-2 rounded-lg cursor-pointer" title="Logout">
               <IconLogout />
             </button>
