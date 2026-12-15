@@ -228,7 +228,17 @@ export function HomePage() {
       <footer className="border-t border-slate-200 bg-white py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 text-xs text-slate-500 sm:flex-row">
           <p className="font-semibold text-slate-700">EduFlex Learning Management System</p>
-          <p>Modern course management for higher education worldwide.</p>
+          <div className="flex items-center gap-5">
+            <p>Modern course management for higher education worldwide.</p>
+            <a
+              href="https://docs.google.com/forms/d/e/1FAIpQLScAD_H5w8HIckUuXHU_xlRzTTwuZeoPEhke1VyX4GRh39b21g/viewform"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#173b9f] hover:underline"
+            >
+              Give Feedback
+            </a>
+          </div>
         </div>
       </footer>
     </div>
