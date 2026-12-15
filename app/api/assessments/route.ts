@@ -4,12 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/src/actions/auth";
 import { isAiConfigured } from "@/src/lib/ai/provider";
 import { upsertKnowledgeSource } from "@/src/lib/ai/rag";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const session = await getServerSession();
     if (!session?.user || (session.user.role !== "instructor" && session.user.role !== "admin")) {
@@ -111,6 +113,13 @@ export async function POST(request: Request) {
         console.error("[api/assessments auto-embed warning]:", err);
       }
     }
+
+    await emitTelemetrySpan("storage.assessment_create", Date.now() - startedAt, {
+      courseCode: course.code,
+      hasAttachment: Boolean(attachmentMeta),
+      sizeBytes: attachmentMeta?.fileSizeBytes ?? 0,
+      publish,
+    });
 
     return NextResponse.json({
       success: true,

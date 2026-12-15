@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/src/actions/auth";
 import { extractJsonObject, getAiChatModel, getAiConfig } from "@/src/lib/ai/provider";
 import { upsertKnowledgeSource } from "@/src/lib/ai/rag";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
@@ -18,6 +19,7 @@ const studyMaterialSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const session = await getServerSession();
     if (!session?.user || (session.user.role !== "instructor" && session.user.role !== "admin")) {
@@ -146,6 +148,13 @@ export async function POST(request: Request) {
         },
       })
       .catch(() => {});
+
+    await emitTelemetrySpan("ai.generate_material", Date.now() - startedAt, {
+      courseCode: course.code,
+      model: config.chatModel,
+      promptTokens: usage.inputTokens ?? 0,
+      completionTokens: usage.outputTokens ?? 0,
+    });
 
     return NextResponse.json({ success: true, courseCode: course.code, weekLabel, draft: output });
   } catch (error) {

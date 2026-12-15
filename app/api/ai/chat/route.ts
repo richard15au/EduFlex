@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/src/actions/auth";
 import { getAiChatModel, getAiConfig } from "@/src/lib/ai/provider";
 import { buildSystemPrompt, buildToolsForUser } from "@/src/lib/ai/tools";
+import { emitTelemetrySpan } from "@/src/lib/telemetry";
 
 export const maxDuration = 60;
 
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       );
     }
 
+    const startedAt = Date.now();
     const portal = body?.portal || session.user.role;
     const tools = await buildToolsForUser(session.user);
     const modelMessages = await convertToModelMessages(messages.slice(-20));
@@ -57,6 +59,8 @@ export async function POST(request: Request) {
       tools,
       stopWhen: stepCountIs(5),
       onFinish: async ({ usage }) => {
+        const promptTokens = usage.inputTokens ?? 0;
+        const completionTokens = usage.outputTokens ?? 0;
         try {
           await prisma.aiUsageLog.create({
             data: {
@@ -64,13 +68,20 @@ export async function POST(request: Request) {
               role: session.user.role,
               portal,
               model: config.chatModel,
-              promptTokens: usage.inputTokens ?? 0,
-              completionTokens: usage.outputTokens ?? 0,
+              promptTokens,
+              completionTokens,
             },
           });
         } catch (logError) {
           console.error("[ai/chat usage log error]:", logError);
         }
+        await emitTelemetrySpan("ai.chat", Date.now() - startedAt, {
+          portal,
+          role: session.user.role,
+          model: config.chatModel,
+          promptTokens,
+          completionTokens,
+        });
       },
     });
 
