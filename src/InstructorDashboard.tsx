@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getSessionUser, getInitials } from "./auth";
+import { getServerSession } from "./actions/auth";
 import {
   getInstructorRoster,
   getInstructorAssignmentDetails,
@@ -608,6 +609,7 @@ function InstructorHeader({
   sidebarW,
   userName,
   userInitials,
+  userAvatarUrl,
   setActive,
   assignmentCourses = INITIAL_ASSIGNMENT_COURSES,
   onToggleMobileMenu,
@@ -617,6 +619,7 @@ function InstructorHeader({
   sidebarW: string;
   userName: string;
   userInitials: string;
+  userAvatarUrl?: string | null;
   setActive?: (id: string) => void;
   assignmentCourses?: InstructorCourseAssignments[];
   onToggleMobileMenu?: () => void;
@@ -829,8 +832,12 @@ function InstructorHeader({
             <p className="text-sm font-semibold text-gray-800 leading-tight">{userName}</p>
             <p className="text-xs text-gray-500">Instructor</p>
           </div>
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "#0e9f6e" }}>
-            {userInitials}
+          <div className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "#0e9f6e" }}>
+            {userAvatarUrl ? (
+              <img src={userAvatarUrl} alt={userName} className="w-full h-full object-cover" />
+            ) : (
+              userInitials
+            )}
           </div>
         </button>
       </div>
@@ -7904,11 +7911,19 @@ export default function InstructorDashboard({ onLogout = () => {} }: { onLogout?
     };
   }, []);
 
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
+
   useEffect(() => {
     const sessionUser = getSessionUser();
     if (sessionUser?.name) {
       setUserName(sessionUser.name);
     }
+    let mounted = true;
+    getServerSession().then((sess) => {
+      if (mounted && sess?.user?.avatarUrl) {
+        setUserAvatarUrl(sess.user.avatarUrl);
+      }
+    }).catch(() => {});
     try {
       const savedTheme = localStorage.getItem("eduflex_instructor_theme");
       if (savedTheme === "Light" || savedTheme === "Dark") {
@@ -7917,6 +7932,7 @@ export default function InstructorDashboard({ onLogout = () => {} }: { onLogout?
     } catch {
       // ignore
     }
+    return () => { mounted = false; };
   }, []);
 
   const handleThemeChange = (newTheme: "Light" | "Dark") => {
@@ -7963,6 +7979,7 @@ export default function InstructorDashboard({ onLogout = () => {} }: { onLogout?
         sidebarW={effectiveSidebarW}
         userName={userName}
         userInitials={userInitials}
+        userAvatarUrl={userAvatarUrl}
         theme={theme}
         onToggleTheme={() => handleThemeChange(theme === "Light" ? "Dark" : "Light")}
         setActive={(nav) => {

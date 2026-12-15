@@ -400,6 +400,7 @@ function UserFormModal({
     const now = "Sep 2, 2026";
     onSave({
       id: form.id ?? `STU-${Date.now()}`,
+      externalId: form.externalId,
       name: form.name!,
       email: form.email!,
       role: (form.role as Role) ?? "Student",
@@ -838,6 +839,8 @@ export default function AdminUserManagement({
           joined: u.joinedAt ? new Date(u.joinedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Sep 2, 2026",
           department: u.department ?? undefined,
           program: u.program ?? undefined,
+          phone: u.phone ?? undefined,
+          avatar: u.avatarUrl ?? undefined,
           courses: [],
           isLocked: u.isLocked,
           lockedUntil: u.lockedUntil,
@@ -944,6 +947,12 @@ export default function AdminUserManagement({
         status: u.status,
         department: u.department,
         program: u.program,
+        phone: u.phone,
+        avatarUrl: u.avatar ?? null,
+      }).then((res) => {
+        if (res.success && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("eduflex:avatar-updated", { detail: { email: u.email, avatarUrl: u.avatar ?? null } }));
+        }
       }).catch(() => {});
     } else {
       createAdminUserAction({
@@ -953,10 +962,12 @@ export default function AdminUserManagement({
         status: u.status,
         department: u.department,
         program: u.program,
+        phone: u.phone,
+        avatarUrl: u.avatar ?? null,
       }).then((res) => {
         if (res.success && res.user) {
           const createdUser = res.user;
-          setUsers((prev) => prev.map((x) => (x.email === u.email ? { ...x, id: createdUser.id } : x)));
+          setUsers((prev) => prev.map((x) => (x.email === u.email ? { ...x, id: createdUser.id, externalId: createdUser.externalId ?? undefined } : x)));
         }
       }).catch(() => {});
     }

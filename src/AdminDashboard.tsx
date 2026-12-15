@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import AdminUserManagement, { User as AdminUserManagementUser } from "./AdminUserManagement";
 import AdminAiGovernanceCard from "./components/AdminAiGovernanceCard";
 import { getSessionUser, getInitials } from "./auth";
+import { getServerSession } from "./actions/auth";
 import {
   getStaffAnnouncementsAction,
   createStaffAnnouncementAction,
@@ -369,6 +370,7 @@ function AdminHeader({
   sidebarW,
   userName,
   userInitials,
+  userAvatarUrl,
   setActive,
   searchPool,
   unreadMessagesCount,
@@ -379,6 +381,7 @@ function AdminHeader({
   sidebarW: string;
   userName: string;
   userInitials: string;
+  userAvatarUrl?: string | null;
   setActive?: (id: string) => void;
   searchPool: AdminSearchItem[];
   unreadMessagesCount: number;
@@ -622,8 +625,12 @@ function AdminHeader({
             <p className="text-sm font-semibold text-gray-800 leading-tight">{userName}</p>
             <p className="text-xs text-gray-500">Administrator</p>
           </div>
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "var(--admin-brand)" }}>
-            {userInitials}
+          <div className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-white font-bold text-sm shrink-0" style={{ background: "var(--admin-brand)" }}>
+            {userAvatarUrl ? (
+              <img src={userAvatarUrl} alt={userName} className="w-full h-full object-cover" />
+            ) : (
+              userInitials
+            )}
           </div>
         </button>
       </div>
@@ -4380,11 +4387,32 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
     setTimeout(() => setToastMessage(null), 3200);
   };
 
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
+
   useEffect(() => {
     const sessionUser = getSessionUser();
     if (sessionUser?.name) {
       setUserName(sessionUser.name);
     }
+    let mounted = true;
+    getServerSession().then((sess) => {
+      if (mounted && sess?.user?.avatarUrl) {
+        setUserAvatarUrl(sess.user.avatarUrl);
+      }
+    }).catch(() => {});
+
+    const onAvatarUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ email?: string; avatarUrl?: string | null }>).detail;
+      const curEmail = getSessionUser()?.email?.toLowerCase();
+      if (detail?.email && curEmail && detail.email.toLowerCase() === curEmail) {
+        setUserAvatarUrl(detail.avatarUrl ?? null);
+      }
+    };
+    window.addEventListener("eduflex:avatar-updated", onAvatarUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener("eduflex:avatar-updated", onAvatarUpdated);
+    };
   }, []);
 
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -4724,6 +4752,7 @@ export default function AdminDashboard({ onLogout = () => {} }: { onLogout?: () 
         sidebarW={effectiveSidebarW}
         userName={userName}
         userInitials={userInitials}
+        userAvatarUrl={userAvatarUrl}
         setActive={(nav) => {
           setActive(nav);
           setMobileOpen(false);
