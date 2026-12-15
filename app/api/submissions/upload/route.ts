@@ -5,17 +5,17 @@ import { getServerSession } from "@/src/actions/auth";
 import { uploadObjectToPrimaryStorage } from "@/src/lib/object-storage";
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
-const ALLOWED_EXTENSIONS = new Set([
-  ".pdf",
-  ".docx",
-  ".doc",
-  ".zip",
-  ".txt",
-  ".md",
-  ".png",
-  ".jpg",
-  ".jpeg",
-]);
+const ALLOWED_EXTENSION_MIME_MAP: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".doc": "application/msword",
+  ".zip": "application/zip",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+};
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -47,7 +47,8 @@ export async function POST(request: Request) {
 
     const originalName = path.basename(file.name || "submission.pdf");
     const ext = path.extname(originalName).toLowerCase();
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
+    const mimeType = ALLOWED_EXTENSION_MIME_MAP[ext];
+    if (!mimeType) {
       return NextResponse.json(
         { success: false, error: `Unsupported file type (${ext || "unknown"}). Allowed: PDF, DOCX, DOC, ZIP, TXT, PNG, JPG.` },
         { status: 400 }
@@ -56,7 +57,6 @@ export async function POST(request: Request) {
 
     const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storageKey = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeName}`;
-    const mimeType = file.type || (ext === ".pdf" ? "application/pdf" : "application/octet-stream");
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const stored = await uploadObjectToPrimaryStorage({

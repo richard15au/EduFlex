@@ -81,8 +81,8 @@ export async function submitAssignmentAction(
     const serverTime = await getNeonServerTime();
     const dbNow = new Date(serverTime.timestampMs);
 
-    // 1. Locate or upsert assignment in Neon PostgreSQL
-    let assignment = await prisma.assignment.findFirst({
+    // 1. Locate existing published assignment in Neon PostgreSQL (never allow students to fabricate assignments)
+    const assignment = await prisma.assignment.findFirst({
       where: {
         OR: [
           { slug: input.assignmentSlugOrId },
@@ -93,27 +93,21 @@ export async function submitAssignmentAction(
     });
 
     if (!assignment) {
-      // Find course to associate with
-      const course = await prisma.course.findFirst({
-        where: { code: input.courseCode.toUpperCase() },
-      });
+      return { success: false, error: "Assessment not found. Please contact your instructor." };
+    }
 
-      if (!course) {
-        return { success: false, error: `Course ${input.courseCode} not found in database.` };
-      }
-
-      assignment = await prisma.assignment.create({
-        data: {
-          slug: input.assignmentSlugOrId,
-          courseId: course.id,
-          title: input.assignmentTitle,
-          dueDate: new Date(dbNow.getTime() + 14 * 24 * 60 * 60 * 1000), // Default 2 weeks out
-          maxScore: input.maxScore || 100,
-          weightPct: 25,
-          allowResubmissions: true,
-          status: "PUBLISHED",
+    if (session.user.role === "student") {
+      const enrollment = await prisma.enrollment.findFirst({
+        where: {
+          studentId,
+          courseId: assignment.courseId,
+          status: { in: ["ENROLLED", "COMPLETED"] },
         },
+        select: { id: true },
       });
+      if (!enrollment) {
+        return { success: false, error: "Forbidden: You are not enrolled in this course." };
+      }
     }
 
     // 2. Task 3.3: Manage Multi-Attempt Resubmissions & Revision Trail
