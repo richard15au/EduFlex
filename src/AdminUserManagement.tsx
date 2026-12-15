@@ -4,6 +4,7 @@ import {
   createAdminUserAction,
   updateAdminUserAction,
   deleteAdminUserAction,
+  resetAdminUserMfaAction,
   reviewApprovalRequestAction,
   approveAllPendingAction,
 } from "./actions/admin";
@@ -549,9 +550,17 @@ function UserFormModal({
 }
 
 // ── Confirm Dialog ────────────────────────────────────────────────────────────
-type ConfirmVariant = "delete" | "deactivate" | "activate" | "approve" | "reject";
+type ConfirmVariant = "delete" | "deactivate" | "activate" | "approve" | "reject" | "resetMfa";
 
 const CONFIRM_CFG: Record<ConfirmVariant, { title: string; desc: (name: string) => string; action: string; cls: string; iconBg: string; iconColor: string }> = {
+  resetMfa: {
+    title: "Reset User MFA",
+    desc: (n) => `Reset Google Authenticator MFA for ${n}? They will be prompted to scan a new QR code on their next sign-in.`,
+    action: "Reset MFA",
+    cls: "bg-blue-700 hover:bg-blue-800 text-white",
+    iconBg: "bg-blue-100",
+    iconColor: "text-blue-700",
+  },
   delete: {
     title: "Delete User Account",
     desc: (n) => `Are you sure you want to permanently delete ${n}'s account? This action cannot be undone and all associated data will be removed.`,
@@ -633,12 +642,14 @@ function RowActions({
   onView,
   onEdit,
   onToggleStatus,
+  onResetMfa,
   onDelete,
 }: {
   user: User;
   onView: () => void;
   onEdit: () => void;
   onToggleStatus: () => void;
+  onResetMfa: () => void;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -668,6 +679,10 @@ function RowActions({
               className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm hover:bg-gray-50 transition-colors ${user.status === "Active" ? "text-orange-600" : "text-green-700"}`}>
               <IconPower className={`w-4 h-4 ${user.status === "Active" ? "text-orange-400" : "text-green-500"}`} />
               {user.status === "Active" ? "Deactivate" : "Activate"}
+            </button>
+            <button onClick={() => { setOpen(false); onResetMfa(); }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-blue-700 hover:bg-blue-50 transition-colors">
+              <IconShield className="w-4 h-4 text-blue-500" /> Reset MFA
             </button>
             <div className="border-t border-gray-100 my-1" />
             <button onClick={() => { setOpen(false); onDelete(); }}
@@ -933,6 +948,10 @@ export default function AdminUserManagement({
         setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "Active" } : u));
         showToast(`${name}'s account activated.`);
         updateAdminUserAction({ id: userId, status: "Active" }).catch(() => {});
+      } else if (variant === "resetMfa") {
+        resetAdminUserMfaAction(userId).then((res) => {
+          showToast(res.success ? `MFA reset for ${name}. They can scan a new QR code on next login.` : (res.error || "Failed to reset MFA."));
+        }).catch(() => showToast("Failed to reset MFA."));
       }
     } else if (modal.type === "confirmPending") {
       const { variant, pendingId, name } = modal;
@@ -1192,6 +1211,7 @@ export default function AdminUserManagement({
                         name: u.name,
                       })
                     }
+                    onResetMfa={() => setModal({ type: "confirm", variant: "resetMfa", userId: u.id, name: u.name })}
                     onDelete={() => setModal({ type: "confirm", variant: "delete", userId: u.id, name: u.name })}
                   />
                 </div>

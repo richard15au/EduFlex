@@ -2,10 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { getStudentMaterials } from "./actions/student";
+import { downloadMaterialDocx } from "./lib/export-docx";
 import { materialGroups, type CourseResource } from "./lib/student-materials";
 import StudentSubjectCard from "./StudentSubjectCard";
 
-function ResourceRow({ resource, group }: { resource: CourseResource; group: string }) {
+function ResourceRow({
+  resource,
+  group,
+  courseCode,
+  courseTitle,
+}: {
+  resource: CourseResource;
+  group: string;
+  courseCode: string;
+  courseTitle: string;
+}) {
   const title = resource.title === group ? resource.kind : resource.title;
   const subtitle = [
     resource.title !== group && resource.kind,
@@ -32,8 +43,43 @@ function ResourceRow({ resource, group }: { resource: CourseResource; group: str
           </div>
         </details>
       ) : <div className="min-w-0 flex-1 pl-3">{summary}</div>}
-      {resource.href && <a href={resource.href} target="_blank" rel="noopener noreferrer"
-        aria-label={`Open ${resource.title}`} className="shrink-0 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">Open ↗</a>}
+      {resource.downloadHref ? (
+        <a
+          href={resource.downloadHref}
+          download
+          aria-label={`Download ${resource.title}`}
+          className="shrink-0 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+        >
+          Download ↓
+        </a>
+      ) : resource.href ? (
+        <a
+          href={resource.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${resource.title}`}
+          className="shrink-0 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+        >
+          Open ↗
+        </a>
+      ) : resource.id.startsWith("material-") && resource.description ? (
+        <button
+          type="button"
+          onClick={() => {
+            void downloadMaterialDocx({
+              title: resource.title,
+              course: courseCode,
+              courseName: courseTitle,
+              date: new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }),
+              description: resource.description || "",
+            });
+          }}
+          aria-label={`Download ${resource.title} as Word document`}
+          className="shrink-0 py-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300 cursor-pointer"
+        >
+          Download .docx
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -121,7 +167,15 @@ export default function LearningMaterialsPage() {
                           <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-4 shrink-0 text-gray-500 group-open/section:rotate-90"><path d="m6 3 5 5-5 5" /></svg>
                         </summary>
                         <ul className="mx-4 divide-y divide-gray-100 border-t border-gray-100 dark:divide-gray-700 dark:border-gray-700 sm:mx-5">
-                          {items.map(item => <ResourceRow key={item.id} resource={item} group={label} />)}
+                          {items.map(item => (
+                            <ResourceRow
+                              key={item.id}
+                              resource={item}
+                              group={label}
+                              courseCode={course.code}
+                              courseTitle={course.title}
+                            />
+                          ))}
                         </ul>
                       </details>
                     ))}
