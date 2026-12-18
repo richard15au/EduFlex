@@ -532,12 +532,12 @@ function Header({
                 setDropdownOpen(true);
               }
             }}
-            placeholder="Search courses, assignments, quizzes, materials, grades..."
-            className="w-full pl-9 pr-24 py-2 bg-gray-100 rounded-full text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
+            placeholder="Search courses, assignments, quizzes..."
+            className="w-full pl-9 pr-3 sm:pr-24 py-2 bg-gray-100 rounded-full text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
           />
           <button
             type="submit"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-1 bg-[#1a3a9e] hover:bg-[#102d80] text-white text-xs font-bold rounded-full transition-colors shadow-sm cursor-pointer"
+            className="hidden sm:inline-flex absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-1 bg-[#1a3a9e] hover:bg-[#102d80] text-white text-xs font-bold rounded-full transition-colors shadow-sm cursor-pointer"
           >
             Search
           </button>
@@ -1247,8 +1247,7 @@ function AssignmentRow({
           onSelect(a, course);
         }
       }}
-      className="grid items-center gap-4 px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors group cursor-pointer"
-      style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
+      className="grid grid-cols-1 sm:grid-cols-[1.2fr_2fr_130px_110px_32px] items-start sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors group cursor-pointer"
       title={`Click to view details for ${a.name}`}
     >
       <div>
@@ -1294,8 +1293,7 @@ function AssessmentRow({
           onSelect(a, course);
         }
       }}
-      className="grid items-center gap-4 px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-purple-50/40 dark:hover:bg-purple-950/20 transition-colors group cursor-pointer"
-      style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
+      className="grid grid-cols-1 sm:grid-cols-[1.2fr_2fr_130px_110px_32px] items-start sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-gray-800/80 last:border-0 hover:bg-purple-50/40 dark:hover:bg-purple-950/20 transition-colors group cursor-pointer"
       title={`Click to view details for ${a.name}`}
     >
       <div>
@@ -1508,8 +1506,7 @@ function CourseAccordion({
                 <div>
                   {/* Table header */}
                   <div
-                    className="grid px-5 py-2 bg-gray-50/50 dark:bg-[#0b0f19]/70 border-b border-gray-100 dark:border-gray-800/80 gap-4"
-                    style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
+                    className="hidden sm:grid sm:grid-cols-[1.2fr_2fr_130px_110px_32px] px-5 py-2 bg-gray-50/50 dark:bg-[#0b0f19]/70 border-b border-gray-100 dark:border-gray-800/80 gap-4"
                   >
                     {["Assignment", "Description", "Due Date", "Status", ""].map((h, idx) => (
                       <p key={idx} className="text-[10px] font-bold text-gray-400 dark:text-gray-400 uppercase tracking-wider">{h}</p>
@@ -1524,7 +1521,7 @@ function CourseAccordion({
           )}
 
           {/* ── ASSESSMENTS SECTION ── */}
-          <div className={`px-5 py-2.5 bg-purple-50/70 dark:bg-purple-950/40 border-b border-purple-100 dark:border-purple-900/40 flex items-center justify-between ${assignments.length > 0 ? "border-t" : ""}`}>
+          <div className={`px-4 sm:px-5 py-2.5 bg-purple-50/70 dark:bg-purple-950/40 border-b border-purple-100 dark:border-purple-900/40 flex flex-wrap items-center justify-between gap-2 ${assignments.length > 0 ? "border-t" : ""}`}>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-purple-900 dark:text-purple-200">Assessments</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-300 border border-transparent dark:border-purple-800/60">
@@ -1534,7 +1531,7 @@ function CourseAccordion({
                 Weighted
               </span>
             </div>
-            <span className="text-[11px] text-purple-700 dark:text-purple-300 font-medium">Major coursework, milestones &amp; summative tasks</span>
+            <span className="text-[11px] text-purple-700 dark:text-purple-300 font-medium hidden sm:inline">Major coursework, milestones &amp; summative tasks</span>
           </div>
 
           {visibleAssessments.length === 0 ? (
@@ -1545,8 +1542,7 @@ function CourseAccordion({
             <div>
               {/* Table header */}
               <div
-                className="grid px-5 py-2 bg-purple-50/30 dark:bg-purple-950/20 border-b border-purple-100 dark:border-purple-900/40 gap-4"
-                style={{ gridTemplateColumns: "1.2fr 2fr 130px 110px 32px" }}
+                className="hidden sm:grid sm:grid-cols-[1.2fr_2fr_130px_110px_32px] px-5 py-2 bg-purple-50/30 dark:bg-purple-950/20 border-b border-purple-100 dark:border-purple-900/40 gap-4"
               >
                 {["Assessment", "Description", "Due Date", "Status", ""].map((h, idx) => (
                   <p key={idx} className="text-[10px] font-bold text-purple-700 dark:text-purple-300/90 uppercase tracking-wider">{h}</p>

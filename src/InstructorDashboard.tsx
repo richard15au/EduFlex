@@ -735,7 +735,7 @@ function InstructorHeader({
             }}
             onKeyDown={handleKeyDown}
             placeholder="Search courses, students, materials..."
-            className="w-full pl-9 pr-24 py-2 bg-gray-100 rounded-full text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
+            className="w-full pl-9 pr-8 sm:pr-24 py-2 bg-gray-100 rounded-full text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
           />
           {query.length > 0 && (
             <button
@@ -744,7 +744,7 @@ function InstructorHeader({
                 setQuery("");
                 setIsOpen(false);
               }}
-              className="absolute right-20 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
+              className="absolute right-2 sm:right-20 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
               title="Clear search"
             >
               <IconX className="w-3.5 h-3.5" />
@@ -752,7 +752,7 @@ function InstructorHeader({
           )}
           <button
             type="submit"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-1 bg-[#1a3a9e] hover:bg-[#102d80] text-white text-xs font-bold rounded-full transition-colors shadow-sm cursor-pointer"
+            className="hidden sm:inline-flex absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-1 bg-[#1a3a9e] hover:bg-[#102d80] text-white text-xs font-bold rounded-full transition-colors shadow-sm cursor-pointer"
           >
             Search
           </button>
@@ -4539,7 +4539,7 @@ function QuizzesPage({ setActive }: { setActive: (id: string) => void }) {
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-4 mt-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-5">
             <div className="text-center p-3 bg-blue-50 rounded-xl">
               <p className="text-2xl font-extrabold text-blue-700">{viewQuiz.submissions}</p>
               <p className="text-xs text-blue-600 mt-0.5">Submitted</p>

@@ -136,32 +136,32 @@ export function HomePage() {
       <main>
         {/* Hero */}
         <section className="border-b border-slate-100 bg-slate-50/60">
-          <div className="mx-auto max-w-4xl px-6 py-20 text-center sm:py-28">
+          <div className="mx-auto max-w-4xl px-5 py-14 text-center sm:px-6 sm:py-24">
             <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-semibold tracking-wide text-[#173b9f]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#173b9f]" />
               Lightweight Course Management
             </p>
 
-            <h1 className="mt-6 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]">
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900 sm:mt-6 sm:text-5xl sm:leading-[1.12]">
               Lightweight course management,{" "}
               <span className="text-[#173b9f]">built for universities everywhere.</span>
             </h1>
 
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-600">
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:mt-5 sm:text-base">
               A fast, simple learning platform for students, instructors, and administrators — with AI study support, interactive quizzes, and zero legacy clutter.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:mt-8 sm:flex-row sm:items-center">
               <Link
                 href="/login"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#173b9f] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#102b78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173b9f] focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#173b9f] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#102b78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173b9f] focus-visible:ring-offset-2"
               >
                 Access Portal
                 <span aria-hidden="true">&rarr;</span>
               </Link>
               <a
                 href="#features"
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
               >
                 Explore features
               </a>
@@ -170,7 +170,7 @@ export function HomePage() {
         </section>
 
         {/* Role-based Features */}
-        <section id="features" className="mx-auto max-w-6xl px-6 py-20">
+        <section id="features" className="mx-auto max-w-6xl px-5 py-14 sm:px-6 sm:py-20">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#173b9f]">Built for every role</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
