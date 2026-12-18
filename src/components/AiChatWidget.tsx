@@ -108,11 +108,11 @@ export default function AiChatWidget({ portal }: { portal: PortalKind }) {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end">
       {open && (
         <section
           aria-label={meta.title}
-          className="mb-3 flex h-[min(34rem,calc(100dvh-6rem))] w-[min(25rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="mb-3 flex h-[min(34rem,calc(100dvh-5.5rem))] w-[min(25rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           {/* Header */}
           <header className="flex items-center justify-between gap-2 bg-[#1a3a9e] px-4 py-3 text-white">

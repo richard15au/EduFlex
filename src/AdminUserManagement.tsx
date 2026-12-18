@@ -486,7 +486,7 @@ function UserFormModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Full Name *</label>
                 <input className={inputCls} value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Alex Taylor" />
@@ -496,7 +496,7 @@ function UserFormModal({
                 <input className={inputCls} type="email" value={form.email ?? ""} onChange={(e) => set("email", e.target.value)} placeholder="user@eduflex.richv.win" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Role</label>
                 <div className="relative">
@@ -520,7 +520,7 @@ function UserFormModal({
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Phone</label>
                 <input className={inputCls} value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} placeholder="+61 4XX XXX XXX" />
@@ -1158,7 +1158,7 @@ export default function AdminUserManagement({
             onChange={(e) => setRoleFilter(e.target.value)}
             className="appearance-none pl-3 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300 transition"
           >
-            {["All Roles", "Student", "Instructor"].map((r) => <option key={r}>{r}</option>)}
+            {["All Roles", "Student", "Instructor", "Admin"].map((r) => <option key={r}>{r}</option>)}
           </select>
           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"><IconChevronDown /></span>
         </div>
